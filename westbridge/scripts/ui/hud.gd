@@ -18,6 +18,8 @@ var _debug_on: bool = false
 var pause_menu: PauseMenu
 var extra_info: Callable = Callable()
 var _status_panel: PanelContainer
+var _hurt: ColorRect                    ## red vignette when badly hurt / bleeding
+var _stars: Label
 var _side_buttons: Array = []           ## MAP / BAG: kept just below the status panel
 
 
@@ -127,6 +129,23 @@ func add_map_button(map: MapScreen) -> void:
 	_side_buttons.append(btn)
 
 
+## Wanted stars (top right), flashing red/blue while the police can see you.
+func set_wanted(n: int, seen: bool) -> void:
+	if _stars == null:
+		_stars = UIKit.label("", 40, Color(1, 0.85, 0.3))
+		_stars.add_theme_color_override("font_outline_color", Color.BLACK)
+		_stars.add_theme_constant_override("outline_size", 8)
+		_stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UIKit.anchor(_stars, Control.PRESET_TOP_RIGHT, Vector2(-420, 58), Vector2(330, 56))
+		_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(_stars)
+	_stars.visible = n > 0
+	if n > 0:
+		_stars.text = "★".repeat(n) + "☆".repeat(5 - n)
+		var flash := seen and int(Time.get_ticks_msec() / 250) % 2 == 0
+		_stars.add_theme_color_override("font_color", (Color(1.0, 0.25, 0.25) if int(Time.get_ticks_msec() / 500) % 2 == 0 else Color(0.35, 0.5, 1.0)) if flash else Color(1, 0.85, 0.3))
+
+
 ## BAG button next to MAP: inventory, money, job.
 func add_bag_button(cb: Callable) -> void:
 	var btn := UIKit.button("BAG", cb, Vector2(110, 52))
@@ -174,6 +193,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _hurt == null:
+		_hurt = ColorRect.new()
+		_hurt.color = Color(0.6, 0.0, 0.0, 0.0)
+		_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(_hurt)
+		root.move_child(_hurt, 0)
+	if player:
+		var hp := float(player.stats.health)
+		var bleed := player.injuries.bleeding if player.injuries else 0.0
+		var a := clampf((35.0 - hp) / 35.0, 0.0, 1.0) * 0.32 + (0.06 + 0.04 * sin(Time.get_ticks_msec() * 0.006) if bleed > 0.0 else 0.0)
+		_hurt.color.a = lerpf(_hurt.color.a, a, 0.1)
 	_clock.text = GameTime.get_clock_string()
 	if extra_info.is_valid():
 		_clock.text += "  " + str(extra_info.call())

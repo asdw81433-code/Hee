@@ -125,6 +125,7 @@ func _run() -> void:
 	var surface := CityMap.water_level_at(p.global_position.x, p.global_position.z)
 	_check("falling into the river -> swimming at the surface", p.swimming and p.global_position.y > surface - 1.6 and p.global_position.y < surface, "y %.2f, water %.2f" % [p.global_position.y, surface])
 	await _economy_test(world, p)
+	await _vehicle_test(world, p)
 	_finish()
 
 
@@ -252,3 +253,227 @@ func _finish() -> void:
 	var passed := results.filter(func(r: bool) -> bool: return r).size()
 	print("WORLDTEST RESULT %d/%d passed" % [passed, results.size()])
 	get_tree().quit(0 if passed == results.size() else 1)
+
+
+## Priority 3: drive, get out, crash, run someone over, boat, plane, helicopter.
+func _vehicle_test(world: Node, p: PlayerController) -> void:
+	var vm: VehicleManager = world.vehicles
+	var ks: Dictionary = vm.player_car_spot()
+	_check("player owns a car parked near home", not ks.is_empty())
+	if ks.is_empty():
+		return
+	world.teleport_player((ks.pos as Vector3) + Vector3(2, 0, 2))
+	await _wait(1.0)
+	vm.update(p.global_position)
+	await _wait(0.6)
+	_check("parked cars stream in around the player", vm.spawned_count() >= 3, "%d vehicles spawned" % vm.spawned_count())
+	# a test car in the middle of the road, pointing along it
+	var yaw: float = float(ks.yaw)
+	var start: Vector3 = (ks.pos as Vector3) + Basis(Vector3.UP, yaw) * Vector3(-3.6, 0, 0)
+	var car := vm.spawn({"key": "t_car", "vid": "sedan", "pos": start, "yaw": yaw, "owner": "player", "node": null, "moved": true, "paint": Color(0.2, 0.5, 0.3)}) as Car
+	world.teleport_player(start + Basis(Vector3.UP, yaw) * Vector3(-2.2, 0, 0))
+	await _wait(0.8)
+	_check("get into the car", p.enter_vehicle(car) and p.vehicle == car and p.model.get_parent() == car.core)
+	var p0 := car.global_position
+	PlayerInput.demo_move = Vector2(0, -1)
+	await _wait(3.0)
+	PlayerInput.demo_move = Vector2.ZERO
+	_check("throttle drives the car", car.speed() > 6.0 and car.global_position.distance_to(p0) > 10.0, "%.1f m/s, %.1f m" % [car.speed(), car.global_position.distance_to(p0)])
+	await _wait(2.5)
+	p.exit_vehicle()
+	await _wait(0.5)
+	_check("get out: player back on foot beside the car", p.vehicle == null and not p.collider.disabled and p.model.get_parent() == p and p.global_position.distance_to(car.global_position) < 6.0)
+	# crash into a wall
+	var fwd := -car.global_basis.z
+	var wall := Geo.static_box(world, Transform3D(car.global_basis, car.global_position + fwd * 14.0 + Vector3(0, 1.2, 0)), Vector3(8, 2.4, 1.0), Color(0.5, 0.5, 0.5))
+	car.sleeping = false
+	car.linear_velocity = fwd * 20.0
+	car.reset_motion_tracking()
+	await _wait(2.0)
+	var cracked := 0
+	for k in car.core.glass.keys():
+		if int(car.core.glass[k].state) > 0:
+			cracked += 1
+	_check("crash dents the body and damages glass", car.core.health < 95.0 and car.core.deformation() > 0.004 and cracked > 0,
+		"health %.0f, deform %.4f, glass %d" % [car.core.health, car.core.deformation(), cracked])
+	wall.queue_free()
+	# punch the window until it breaks
+	var g0: Dictionary = car.core.glass.get("L0", {})
+	for k in 8:
+		car.hit_at(car.global_transform * (g0.center as Vector3), car.global_basis.x, 12.0)
+	_check("punching a window breaks it", int(car.core.glass["L0"].state) == 2)
+	# a car hitting the player at 13 m/s knocks them down
+	var hit_from: Vector3 = p.global_position - fwd * 12.0
+	var car2 := vm.spawn({"key": "t_car2", "vid": "compact", "pos": hit_from, "yaw": atan2(-fwd.x, -fwd.z), "owner": "", "node": null, "moved": true, "paint": Color(0.8, 0.8, 0.2)}) as Car
+	car2.global_position = Vector3(hit_from.x, p.global_position.y + 0.3, hit_from.z)
+	await _wait(0.2)
+	car2.sleeping = false
+	car2.linear_velocity = fwd * 13.0
+	car2.reset_motion_tracking()
+	await _wait(1.6)
+	_check("being hit by a car knocks you down", p.is_down() or p.phys.is_ragdoll(), "state %s" % str(p.phys.state))
+	# injuries + blood
+	var inj: Injuries = p.injuries
+	_check("the car injures you (health, body parts, bleeding)", float(p.stats.health) < 90.0 and inj.worst() > 10.0 and inj.bleeding > 0.0,
+		"health %.0f, worst %.0f, bleeding %.2f, %s" % [float(p.stats.health), inj.worst(), inj.bleeding, inj.summary()])
+	_check("blood on the ground", BloodFX._splats.size() > 0, "%d splats" % BloodFX._splats.size())
+	await _wait(5.0)
+	world.economy.add_item("bandage")
+	world.economy.use_item("bandage", p)
+	_check("a bandage stops the bleeding", inj.bleeding == 0.0)
+	var hosp: Array = world.city.places.filter(func(pl: Place) -> bool: return pl.type == "hospital")
+	p.stats.health = 0.0
+	await _wait(9.0)
+	_check("health 0: you wake up in hospital", float(p.stats.health) >= 59.0 and not hosp.is_empty() and p.global_position.distance_to((hosp[0] as Place).entry_pos) < 25.0 and inj.worst() == 0.0,
+		"health %.0f, %.0f m from hospital, phys state %d, ragdoll %s, at %s" % [float(p.stats.health), p.global_position.distance_to((hosp[0] as Place).entry_pos) if not hosp.is_empty() else -1.0,
+			p.phys.state, str(p.phys.ragdoll.simulating if p.phys.ragdoll else false), str(p.global_position.snapped(Vector3.ONE))])
+	world.teleport_player((ks.pos as Vector3) + Vector3(2, 0, 2))
+	await _wait(1.5)
+	# boat on the river
+	var bs: Dictionary = vm.spot("boat_river_2")
+	_check("boats are moored on the water", not bs.is_empty())
+	if not bs.is_empty():
+		world.teleport_player((bs.pos as Vector3) + Vector3(0, 0, -30))
+		await _wait(0.8)
+		var boat := vm.spawn({"key": "t_boat", "vid": "speedboat", "pos": (bs.pos as Vector3) + Vector3(0, 0, -16), "yaw": 0.0, "owner": "", "node": null, "moved": true, "paint": Color.WHITE}) as Boat
+		await _wait(2.5)
+		var lvl := CityMap.water_level_at(boat.global_position.x, boat.global_position.z)
+		_check("boat floats at the water level", absf(boat.global_position.y - lvl) < 1.0, "y %.2f water %.2f" % [boat.global_position.y, lvl])
+		p.enter_vehicle(boat)
+		var b0 := boat.global_position
+		PlayerInput.demo_move = Vector2(0, -1)
+		await _wait(3.0)
+		PlayerInput.demo_move = Vector2.ZERO
+		_check("boat moves under power", boat.global_position.distance_to(b0) > 15.0 and boat.in_water, "%.1f m" % boat.global_position.distance_to(b0))
+		p.exit_vehicle()
+		await _wait(1.0)
+		_check("leaving a boat in open water: you swim", p.swimming or p.global_position.distance_to(boat.global_position) < 6.0)
+	# plane takes off from the Fort Calder runway
+	var ps: Dictionary = vm.spot("plane_1")
+	world.teleport_player((ps.pos as Vector3) + Vector3(0, 0, 8))
+	await _wait(1.0)
+	vm.update(p.global_position)
+	await _wait(0.5)
+	var plane: Aircraft = ps.node if ps.node != null and is_instance_valid(ps.node) else null
+	_check("a plane waits at the end of the runway", plane != null)
+	if plane:
+		p.enter_vehicle(plane)
+		plane.sleeping = false
+		PlayerInput.demo_sprint = true
+		await _wait(7.0)
+		PlayerInput.demo_move = Vector2(0, 0.55)
+		await _wait(4.0)
+		PlayerInput.demo_move = Vector2.ZERO
+		_check("full throttle + pull up: the plane takes off", plane.altitude() > 6.0 and not plane.core.wrecked, "alt %.1f m, %.0f km/h" % [plane.altitude(), plane.speed() * 3.6])
+		PlayerInput.demo_sprint = false
+		p.exit_vehicle()
+	# helicopter climbs and hovers
+	var hs: Dictionary = vm.spot("heli_1")
+	world.teleport_player((hs.pos as Vector3) + Vector3(0, 0, 6))
+	await _wait(1.0)
+	vm.update(p.global_position)
+	await _wait(0.5)
+	var heli: Aircraft = hs.node if hs.node != null and is_instance_valid(hs.node) else null
+	if heli:
+		p.enter_vehicle(heli)
+		PlayerInput.demo_sprint = true
+		await _wait(7.0)
+		PlayerInput.demo_sprint = false
+		var a1 := heli.altitude()
+		await _wait(2.0)
+		_check("helicopter climbs and holds altitude", a1 > 6.0 and absf(heli.altitude() - a1) < 4.0, "alt %.1f -> %.1f" % [a1, heli.altitude()])
+		p.exit_vehicle()
+	else:
+		_check("helicopter parked on the apron", false)
+	PlayerInput.demo_move = Vector2.ZERO
+	PlayerInput.demo_sprint = false
+	await _traffic_test(world, p)
+
+
+## Priority 3b: AI traffic drives on the lanes, stops for obstacles, can be carjacked.
+func _traffic_test(world: Node, p: PlayerController) -> void:
+	var tr: Traffic = world.traffic
+	_check("road graph covers the city", tr.node_count() > 150 and tr.edges.size() > 200, "%d nodes, %d edges" % [tr.node_count(), tr.edges.size()])
+	var ks: Dictionary = world.vehicles.player_car_spot()
+	world.teleport_player((ks.pos as Vector3) + Vector3(2, 0, 2))
+	await _wait(1.0)
+	# a car on a known lane right here, plus whatever spawns around
+	var e: Dictionary = {}
+	var best := INF
+	for ed in tr.edges:
+		if ed.kind != "street":
+			continue
+		var mid: Vector3 = ((tr.nodes[ed.a] as Vector3) + (tr.nodes[ed.b] as Vector3)) * 0.5
+		var d := mid.distance_to(p.global_position)
+		if d > 40.0 and d < best:
+			best = d
+			e = ed
+	var car := tr.spawn_at(e.a, e.b, 0.2, "street", "sedan")
+	var c0 := car.global_position
+	await _wait(6.0)
+	var ai: TrafficDriver = car.driver if is_instance_valid(car) and car.driver is TrafficDriver else null
+	_check("AI driver follows its lane", ai != null and car.global_position.distance_to(c0) > 20.0 and car.core.health > 90.0,
+		"moved %.1f m, state %s" % [car.global_position.distance_to(c0), ai.state if ai else "-"])
+	await _wait(8.0)
+	_check("traffic spawns around the player", tr.count() >= 3, "%d cars, spawned %d" % [tr.count(), tr.stats.spawned])
+	# an obstacle in the lane: the AI stops instead of ploughing through
+	if ai:
+		# a fresh car at the start of the same street, a broken-down van further along its lane
+		var car3 := tr.spawn_at(e.a, e.b, 0.08, "street", "compact")
+		var bp := tr.lane_point(e.a, e.b, 0.62, "street")
+		var dir3: Vector3 = ((tr.nodes[e.b] as Vector3) - (tr.nodes[e.a] as Vector3)).normalized()
+		var block := Geo.static_box(world, Transform3D(Basis(Vector3.UP, atan2(-dir3.x, -dir3.z)), bp + Vector3(0, 1.0, 0)), Vector3(2.0, 2.0, 1.0), Color(0.8, 0.2, 0.2))
+		block.collision_layer = Car.LAYER
+		await _wait(6.0)
+		_check("AI brakes for an obstacle ahead", car3.speed() < 1.5 and car3.core.health > 85.0 and car3.global_position.distance_to(bp) < 14.0,
+			"%.1f m/s, health %.0f, %.1f m from obstacle" % [car3.speed(), car3.core.health, car3.global_position.distance_to(bp)])
+		block.queue_free()
+		await _wait(0.5)
+		# carjacking
+		world.teleport_player(car.call("exit_point"))
+		await _wait(0.4)
+		_check("pull the driver out and take the car", p.enter_vehicle(car) and car.driver == p and not (car.driver is TrafficDriver))
+		p.exit_vehicle()
+	await _police_test(world, p)
+
+
+## Priority 4: wanted level, witness calls, pursuit, arrest, escape.
+func _police_test(world: Node, p: PlayerController) -> void:
+	var w: Wanted = world.wanted
+	var ks: Dictionary = world.vehicles.player_car_spot()
+	world.teleport_player((ks.pos as Vector3) + Vector3(2, 0, 2))
+	await _wait(1.0)
+	# a witness phones it in
+	EventBus.world_event.emit({"type": "police_report", "position": p.global_position, "reporter": 0, "suspect": NPCData.PLAYER_ID, "time": GameTime.total_minutes})
+	_check("a witness call is not instant", w.stars == 0)
+	await _wait(10.0)
+	_check("...the police get the call: wanted", w.stars >= 1, "%d stars" % w.stars)
+	w.crime("assault_police", p.global_position, 2, true)
+	_check("crimes the police see raise the level", w.stars >= 2, "%d stars" % w.stars)
+	# stand still and wait for the cruiser
+	var cash := Game.get_money()
+	var got_unit := false
+	var closest := INF
+	for k in 150:
+		await _wait(0.5)
+		if not w.units.is_empty():
+			got_unit = true
+			for u in w.units:
+				if is_instance_valid(u):
+					closest = minf(closest, (u as Node3D).global_position.distance_to(p.global_position))
+		if w.arrests > 0:
+			break
+		if w.stars > 0:
+			w.last_seen = p.global_position     # keep them coming (test is about the chase, not escaping)
+			w.unseen = 0.0
+	_check("police cruisers respond with sirens", got_unit, "%d units, closest %.0f m" % [w.units.size(), closest])
+	_check("officers arrest the player (fine, night in the cells)", w.arrests >= 1 and w.stars == 0, "arrests %d, stars %d, cash $%d -> $%d, officers %d" % [w.arrests, w.stars, cash, Game.get_money(), w.officers.size()])
+	await _wait(3.0)
+	# escaping: wanted, then far away out of sight
+	w.crime("vehicle_hit", p.global_position, 1, true)
+	world.teleport_player(CityMap.block_center(7, 2) + Vector3(-23.0, 0, 0))
+	for k in 40:
+		await _wait(1.0)
+		if w.stars == 0:
+			break
+	_check("staying out of sight loses the police", w.stars == 0, "%d stars, unseen %.0f s" % [w.stars, w.unseen])

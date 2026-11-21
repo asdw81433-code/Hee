@@ -43,6 +43,8 @@ func _ready() -> void:
 		tabs.add_child(UIKit.button("Bank" if place.type == "bank" else "ATM", func() -> void: _show("bank"), Vector2(120, 52)))
 	if place.type == "hotel":
 		tabs.add_child(UIKit.button("Room", func() -> void: _show("room"), Vector2(120, 52)))
+	if place.type == "hospital":
+		tabs.add_child(UIKit.button("Treatment", func() -> void: _show("treat"), Vector2(170, 52)))
 	tabs.add_child(UIKit.button("Bag", func() -> void: _show("bag"), Vector2(110, 52)))
 	tabs.add_child(UIKit.button("Close", _close, Vector2(120, 52)))
 	_msg = UIKit.label("", 21, Color(0.6, 0.95, 0.6))
@@ -188,6 +190,20 @@ func _show(tab: String) -> void:
 					world.player.restore_stats({"energy": 100, "health": 30, "hunger": -slept / 60.0 * 2.0})
 					SaveSystem.save_game(0, place.name)
 					EventBus.toast.emit("Slept at %s - game saved" % place.name)))
+		"treat":
+			var inj: Injuries = world.player.injuries
+			var hp := float(world.player.stats.health)
+			var cost := 20 + int(inj.worst() * 1.5 + (100.0 - hp) * 0.8 + inj.bleeding * 30.0)
+			var what := inj.summary()
+			_row("Health %d%%%s" % [int(hp), ("   ·   " + what) if what != "" else "   ·   no injuries"], "", Callable())
+			_row("See a doctor: stitches, splints, painkillers - full recovery  ($%d)" % cost, "Get treated", func() -> void:
+				if not Game.spend_money(cost, "hospital treatment"):
+					_say("Not enough cash ($%d)" % cost, false)
+					return
+				inj.heal_all()
+				world.player.restore_stats({"health": 100})
+				_say("Treated. You feel much better.")
+				_show("treat"), hp < 99.0 or inj.worst() > 0.0 or inj.bleeding > 0.0)
 		"bag":
 			_row("Bag: %d/%d slots" % [eco.slots_used(), eco.capacity()], "", Callable())
 			for id in eco.inventory.keys():

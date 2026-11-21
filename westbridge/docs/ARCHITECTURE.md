@@ -150,7 +150,28 @@ ItemDB (static data)          Economy (Node, savable "economy")              UI
 - Courier jobs exist at Central Station, Harbor Logistics and the Post Office. Their deadline is the route length / 3 m per game minute + 45 min.
 - The old quick-buy counters at a door (`SimpleInteractable` coffee/food) are disabled when a ServicePoint takes that spot. The menu's "Have now" button does the same thing. Counters inside interiors stay as they were.
 
-## 7. Roadmap (next phases)
+## 7. Vehicles, traffic, injuries, police (Priorities 3-4)
+
+```
+VehicleDB ── VehicleMesh.build(id) ──> parts {body VMesh, glass[], bumpers[], wheels, seat, exit, shapes, spinners}
+                                         │
+Car (VehicleBody3D) ─┐                   ▼
+Boat (RigidBody3D) ──┼── VehicleCore: deformable body (VMesh.dent), glass ok/cracked/broken (+shards),
+Aircraft (RigidBody) ┘                lights, bumpers -> loose RigidBody, smoke -> fire -> explode(), engine audio
+     controls{} <- PlayerController._drive (input)  |  TrafficDriver (lane pursuit)  |  PoliceDriver (A* + chase)
+VehicleManager: kerb / service / marina / airfield spots, distance streaming, save "vehicles"
+Traffic: lane graph from CityMap.vedge/hedge + Route 9, AStar3D routes, light phases, spawn/despawn ring
+Injuries (child of every HumanoidBody): parts{}, bleeding, unconscious; fed by receive_impact / _on_landed
+BloodFX: burst particles, ground splats (pooled quads), pools; Settings "blood"
+Wanted: crimes from world_event / police_report -> stars; dispatches cruisers (PoliceDriver), officers (PoliceOfficer), heli
+```
+
+- VehicleBody3D drives along +Z while every model faces -Z: `engine_force` is negated (steering is not).
+- Crashes are detected from the velocity change between physics frames (`_detect_crash`), with a grace period after spawning / scripted launches (`reset_motion_tracking`). The dent point is the body-box surface in the direction of the deceleration.
+- People are CharacterBody3D, so cars can't push them physically. Each car has an Area3D sensor, and only a car moving *into* someone (closing speed above 1.5 m/s) produces an impact. That impact goes through `ImpactData.from_object` (ragdoll, injuries, blood).
+- The driver's model is re-parented into the vehicle (seat transform), so it is never a frame behind when physics interpolation is on.
+
+## 8. Roadmap (next phases)
 
 | Phase | Content | Status |
 |---|---|---|
@@ -159,10 +180,10 @@ ItemDB (static data)          Economy (Node, savable "economy")              UI
 | Physics/Anim | Hybrid animation, balance PID, impacts, partial/full ragdoll, recovery, foot IK, lab | ✅ |
 | 3 | Deeper memory use, gossip/rumours, social groups (leader, meeting place, rules), jealousy, forgiveness, emotional contagion, more reactions | next |
 | 4 / P2 | Jobs with gameplay (orders/timing/typing minigames, courier runs), economy, shops, sell-back, inventory, bank, rent, gifts | ✅ |
-| 5 | Drivable cars (sedan, pickup, van, bike), traffic AI with lights, accidents | |
+| 5 / P3 | Drivable cars (11), boats (3), plane + helicopter, glass + deformable damage, traffic AI with lights, accidents, carjacking | ✅ |
 | 6 | Housing market, furniture placement (buy/place/move/rotate/sell) | |
 | 7 | Phone UI: contacts, messages, map, social feed, bank, jobs, calendar, camera | |
-| 8 | Police: wanted levels, witnesses' reports (already emitted as `police_report` events), arrests | |
+| 8 / P4 | Police: wanted levels, witness reports, cruisers, officers on foot, helicopter, arrests, escape; injuries + blood | ✅ |
 | P1 | 10 districts, 104 blocks, terrain, Route 9, bridges, two-pass generation + streaming, map | ✅ |
 | 9 | Activities, collectibles, NPC Creator | |
 | 10 | Optimization on real devices, Android build, bug fixing | |

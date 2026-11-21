@@ -13,6 +13,7 @@ var values: Dictionary = {
 	"view_distance": 220.0,
 	"shadows": true,
 	"show_fps": true,
+	"blood": true,
 	"cam_sensitivity": 1.0,
 	"cam_invert_y": false,
 	"cam_distance": 4.2,

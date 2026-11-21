@@ -935,12 +935,17 @@ func _military(kind: String) -> void:
 	match kind:
 		"mil_runway":
 			b.floor_quad(W(Vector3(0, 0.02, 0)), Vector2(48.0, 22.0), Color(0.25, 0.26, 0.27), K.ASPHALT)
+			# one continuous strip: bridge the gaps to neighbouring runway cells (flush surface)
+			for side in [-1.0, 1.0]:
+				if CityMap.cell_type(i + int(side), j) == "mil_runway":
+					b.floor_quad(W(Vector3(side * 26.5, 0.02, 0)), Vector2(5.2, 22.0), Color(0.25, 0.26, 0.27), K.ASPHALT)
+					cols.add_box(W(Vector3(side * 26.5, -0.15, 0)), Vector3(5.4, 0.3, 22.0))
 			var x := -22.0
 			while x < 22.0:
 				b.floor_quad(W(Vector3(x, 0.03, 0)), Vector2(5.0, 0.6), Color(0.95, 0.95, 0.9), K.ROAD_PAINT)
 				x += 9.0
 			if posmod(i, 2) == 0:
-				_plane(X(Vector3(0, 0, 0), PI * 0.5))
+				_plane(X(Vector3(0, 0, 15.5), 0.0))       # parked on the apron, clear of the runway
 			p = _place("military", "Fort Calder Airfield", W(Vector3(0, 0, 20.5)), {"tags": ["work"], "capacity": 20, "jobs": [_job("Ground crew", 20, 6.0, 14.0, 3)]})
 		"mil_hangar":
 			for lx in [-11.0, 11.0]:

@@ -320,6 +320,8 @@ static func road_zs() -> Array:
 ## Road kind on the vertical grid edge between cells (a-1, b) and (a, b).
 ## "" = no road, "street", "dirt", "crossing" (N-S road through the highway corridor)
 static func vedge(a: int, b: int) -> String:
+	if cell_type(a - 1, b) == "mil_runway" and cell_type(a, b) == "mil_runway":
+		return ""          # the airfield runway runs straight through
 	var w := cell_kind(a - 1, b)
 	var e := cell_kind(a, b)
 	if w == "corridor" and e == "corridor":

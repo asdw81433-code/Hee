@@ -22,7 +22,7 @@ var _avoid := Vector3.ZERO
 
 func _ready() -> void:
 	collision_layer = 1 << 2
-	collision_mask = 1 | (1 << 1) | (1 << 2) | (1 << 4) | (1 << 6)
+	collision_mask = 1 | (1 << 1) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 6)
 	visible = false
 	process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -355,6 +355,5 @@ func _land_punch() -> void:
 	if p and p.global_position.distance_to(global_position) < 1.6:
 		var dir := (p.global_position - global_position).normalized()
 		var imp := ImpactData.create(p.global_position + Vector3(0, 1.35, 0) - dir * 0.2, dir, 60.0 + npc.trait_value("aggression") * 40.0, ImpactData.Source.PUNCH, self)
+		imp.damage = 6.0 + npc.trait_value("aggression") * 3.0
 		p.receive_impact(imp)
-		if p is PlayerController:
-			(p as PlayerController).stats.health = maxf(0.0, (p as PlayerController).stats.health - 6.0)

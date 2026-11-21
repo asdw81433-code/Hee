@@ -18,6 +18,9 @@ static var walk: bool = false
 static var block: bool = false
 static var crouch: bool = false
 static var enabled: bool = true
+static var button_labels: Dictionary = {}
+static var demo_move: Vector2 = Vector2.ZERO       ## testing aid: scripted stick input
+static var demo_sprint: bool = false           ## touch button id -> label while driving etc.
 
 
 static func press(action: String) -> void:
@@ -29,10 +32,12 @@ static func poll() -> void:
 		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
 		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward"))
 	move = touch_move if touch_move.length() > kb.length() else kb.limit_length(1.0)
+	if demo_move != Vector2.ZERO:
+		move = demo_move
 	look = touch_look + mouse_look
 	touch_look = Vector2.ZERO
 	mouse_look = Vector2.ZERO
-	sprint = touch_sprint or Input.is_action_pressed("sprint")
+	sprint = touch_sprint or Input.is_action_pressed("sprint") or demo_sprint
 	walk = Input.is_action_pressed("walk")
 	block = touch_block or Input.is_action_pressed("block")
 	if not enabled:

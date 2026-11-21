@@ -117,6 +117,17 @@ func use_item(id: String, player: Node) -> String:
 	match String(it.kind):
 		"consumable":
 			remove_item(id)
+			if player and player.get("injuries"):
+				var inj: Injuries = player.injuries
+				match id:
+					"bandage":
+						inj.stop_bleeding()
+						inj.treat(10.0)
+					"first_aid":
+						inj.stop_bleeding()
+						inj.treat(60.0)
+					"painkillers":
+						inj.treat(25.0)
 			if player and player.has_method("restore_stats"):
 				player.restore_stats(it.get("effects", {}))
 				if player.get("model") and player.model.animator:

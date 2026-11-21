@@ -32,6 +32,7 @@ var recovery_ability: float = 0.5
 var fatigue: float = 0.0
 var fear: float = 0.0
 var injury: float = 0.0
+var hold_down: float = 0.0          ## seconds a knocked-out body stays limp before trying to get up
 var blocking: bool = false
 
 # Debug / telemetry
@@ -296,6 +297,11 @@ func _update_ragdoll(delta: float) -> void:
 		ragdoll.stop()
 		ragdoll.start()
 	body.follow_ragdoll(ragdoll.hips().global_position)
+	if hold_down > 0.0:
+		hold_down -= delta
+		_settle_timer = 0.0
+		_ragdoll_time = minf(_ragdoll_time, 1.0)
+		return
 	var speed := ragdoll.max_speed()
 	if speed < 0.35 and _ragdoll_time > 0.8:
 		_settle_timer += delta
@@ -360,6 +366,18 @@ func _align_and_blend(spot: Vector3) -> void:
 	body.model.animator.set_state(_getup_state)
 	recovery = Recovery.BLENDING
 	_blend = 0.0
+
+
+## Instantly back on the feet (hospital wake-up, arrest, teleports).
+func force_reset() -> void:
+	hold_down = 0.0
+	if ragdoll and ragdoll.simulating:
+		ragdoll.stop()
+	state = State.NORMAL
+	recovery = Recovery.NONE
+	balance.reset()
+	body.model.animator.set_state("loco")
+	body.on_recovered()
 
 
 # ------------------------------------------------------------------ debug

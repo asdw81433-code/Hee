@@ -17,6 +17,8 @@ var camera: Camera3D
 var _idle_look_time: float = 0.0
 var _fov_base: float = 68.0
 var _follow_pos: Vector3
+var follow_vehicle: Node3D = null       ## chase camera while driving / flying
+var _was_chasing: bool = false
 
 
 func _ready() -> void:
@@ -82,6 +84,15 @@ func _process(delta: float) -> void:
 	if _idle_look_time > 2.0 and target.ground_speed > 2.0:
 		var behind := target.rotation.y
 		yaw = lerp_angle(yaw, behind, 1.0 - exp(-delta * 0.9))
+	if follow_vehicle != null and is_instance_valid(follow_vehicle):
+		_chase(delta)
+		return
+	if _was_chasing:
+		# back to the on-foot distance after leaving a vehicle
+		var user_len := float(Settings.get_value("cam_distance", 4.2))
+		spring.spring_length = lerpf(spring.spring_length, user_len, 1.0 - exp(-delta * 4.0))
+		if absf(spring.spring_length - user_len) < 0.05:
+			_was_chasing = false
 	var focus := target.global_position
 	if target.is_down() and target.phys.ragdoll:
 		focus = target.phys.ragdoll.hips().global_position - Vector3(0, 0.9, 0)
@@ -91,6 +102,33 @@ func _process(delta: float) -> void:
 	spring.position = Vector3(shoulder_offset, 0, 0)
 	var sprinting := target.ground_speed > 5.5
 	camera.fov = lerpf(camera.fov, _fov_base + (8.0 if sprinting else 0.0), 1.0 - exp(-delta * 3.0))
+
+
+## Chase camera: behind the vehicle, farther for big ones, FOV grows with speed.
+func _chase(delta: float) -> void:
+	var v := follow_vehicle
+	_was_chasing = true
+	var d: Dictionary = v.get("def")
+	var size := maxf(float(d.get("len", 4.5)), float(d.get("wid", 2.0)) * 0.8)
+	var want_len := 3.2 + size * 1.05
+	spring.spring_length = lerpf(spring.spring_length, want_len, 1.0 - exp(-delta * 3.0))
+	var vel: Vector3 = v.get("linear_velocity")
+	var sp := vel.length()
+	if PlayerInput.look.length() > 0.5:
+		_idle_look_time = 0.0
+	else:
+		_idle_look_time += delta
+	if _idle_look_time > 0.8 and sp > 1.5:
+		var heading := v.rotation.y
+		var air := VehicleDB.category(String(v.get("vid"))) == "air"
+		yaw = lerp_angle(yaw, heading, 1.0 - exp(-delta * (2.2 if not air else 1.4)))
+		pitch = lerpf(pitch, -10.0 if not air else -8.0, 1.0 - exp(-delta * 1.2))
+	var focus := v.global_position + Vector3(0, float(d.get("hgt", 1.5)) * 0.75, 0)
+	_follow_pos = _follow_pos.lerp(focus, 1.0 - exp(-delta * 18.0))
+	global_position = _follow_pos + Vector3(0, 0.6, 0)
+	rotation = Vector3(deg_to_rad(pitch), yaw, 0)
+	spring.position = Vector3.ZERO
+	camera.fov = lerpf(camera.fov, _fov_base + clampf(sp * 0.35, 0.0, 16.0), 1.0 - exp(-delta * 2.0))
 
 
 ## Horizontal camera basis used to make movement camera-relative.

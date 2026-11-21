@@ -52,6 +52,8 @@ func _graphics() -> void:
 		Settings.set_value("shadows", on)))
 	_content.add_child(UIKit.check_row("Show FPS", bool(Settings.get_value("show_fps")), func(on: bool) -> void:
 		Settings.set_value("show_fps", on)))
+	_content.add_child(UIKit.check_row("Blood effects", bool(Settings.get_value("blood", true)), func(on: bool) -> void:
+		Settings.set_value("blood", on)))
 	_content.add_child(UIKit.check_row("Physics debug overlay", bool(Settings.get_value("physics_debug")), func(on: bool) -> void:
 		Settings.set_value("physics_debug", on)))
 

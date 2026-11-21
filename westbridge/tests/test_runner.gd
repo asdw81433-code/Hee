@@ -29,6 +29,7 @@ func _ready() -> void:
 	test_utility_ai(city)
 	test_day_simulation(city)
 	await test_economy(city)
+	test_vehicles()
 	print("TESTS %d passed, %d failed" % [_pass, _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
 
@@ -701,3 +702,38 @@ func test_economy(cb: CityBuilder) -> void:
 	fw.queue_free()
 	GameTime.total_minutes = saved_time
 	Game.player_profile = saved_profile
+
+
+# ------------------------------------------------------------------ Priority 3
+func test_vehicles() -> void:
+	var ids: Array = VehicleDB.LAND.keys() + VehicleDB.WATER.keys() + VehicleDB.AIR.keys()
+	var bad: Array = []
+	for id in ids:
+		var parts := VehicleMesh.build(id, Color(0.5, 0.2, 0.2))
+		var vm: VMesh = parts.body
+		var ok := vm.verts.size() > 150 and not (parts.shapes as Array).is_empty()
+		if VehicleDB.category(id) == "land":
+			ok = ok and (parts.wheels as Array).size() == 4 and (parts.glass as Array).size() >= 4
+		elif id != "jetski":
+			ok = ok and (parts.glass as Array).size() >= 1
+		if not ok:
+			bad.append(id)
+	check("vehicles: every type builds (body, glass, wheels, collision)", bad.is_empty(), "%d types %s" % [ids.size(), str(bad)])
+	check("vehicles: land, water and air", VehicleDB.LAND.size() >= 8 and VehicleDB.WATER.size() >= 3 and VehicleDB.AIR.size() >= 2)
+	var m := VMesh.new()
+	m.abox(Vector3.ZERO, Vector3(2, 1, 4), Color.RED)
+	m.commit()
+	var moved := m.dent(Vector3(0, 0, -2), Vector3(0, 0, 1), 0.3, 1.2)
+	check("vehicles: dent moves the bodywork near the hit only", moved > 0 and moved < m.verts.size() and m.deformation() > 0.0)
+	for k in 20:
+		m.dent(Vector3(0, 0, -2), Vector3(0, 0, 1), 0.3, 1.2)
+	var maxoff := 0.0
+	for k in m.verts.size():
+		maxoff = maxf(maxoff, m.verts[k].distance_to(m._orig[k]))
+	check("vehicles: dents are limited (no exploding meshes)", maxoff <= m.max_dent + 0.001, "%.3f" % maxoff)
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	var kinds := {}
+	for k in 200:
+		kinds[VehicleDB.random_street_car(r)] = true
+	check("vehicles: street cars are a mix of types", kinds.size() >= 5, str(kinds.keys()))

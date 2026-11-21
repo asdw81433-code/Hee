@@ -13,6 +13,9 @@ var _fade: ColorRect
 var _loading: CanvasLayer
 var map_screen: MapScreen
 var economy: Economy
+var vehicles: VehicleManager
+var traffic: Traffic
+var wanted: Wanted
 ## Point the world streams around (the player; an aerial test camera's target).
 var stream_focus: Node3D
 var _stream_timer: float = 0.0
@@ -67,6 +70,16 @@ func _build() -> void:
 	cam.set_target(player)
 	player.camera_rig = cam
 	environment.camera_ref = cam.camera
+	vehicles = VehicleManager.new()
+	add_child(vehicles)
+	vehicles.setup(self)
+	vehicles.update(player.global_position)
+	traffic = Traffic.new()
+	add_child(traffic)
+	traffic.setup(self)
+	wanted = Wanted.new()
+	add_child(wanted)
+	wanted.setup(self)
 	npcs = NPCManager.new()
 	npcs.name = "NPCs"
 	add_child(npcs)
@@ -78,6 +91,10 @@ func _build() -> void:
 	hud.extra_info = func() -> String:
 		var s := "%s · %s" % [CityMap.district_at(player.global_position), environment.weather.capitalize().replace("_", " ")]
 		s += _job_line()
+		s += _vehicle_line()
+		var inj := player.injuries.summary() if player.injuries else ""
+		if inj != "":
+			s += "\n" + inj
 		if map_screen and map_screen.waypoint != null:
 			var to: Vector3 = (map_screen.waypoint as Vector3) - player.global_position
 			if Vector2(to.x, to.z).length() < 6.0:
@@ -155,6 +172,8 @@ func _build() -> void:
 					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 					Performance.get_monitor(Performance.OBJECT_COUNT), npcs.stats.embodied, npcs.stats.ticks_per_sec]))
 	_economy_demos()
+	_vehicle_demos()
+	_action_demos()
 	if "openmap" in OS.get_cmdline_user_args():
 		map_screen.set_waypoint(city.places.filter(func(pl: Place) -> bool: return pl.type == "hospital")[0].entry_pos)
 		map_screen.open()
@@ -170,6 +189,8 @@ func _build() -> void:
 
 
 func _process(delta: float) -> void:
+	if hud and wanted:
+		hud.set_wanted(wanted.stars, wanted.seen_now)
 	if city == null or stream_focus == null or not is_instance_valid(stream_focus):
 		return
 	_stream_timer -= delta
@@ -180,6 +201,8 @@ func _process(delta: float) -> void:
 
 ## Teleport helper (map screen, tests): loads the destination first.
 func teleport_player(pos: Vector3) -> void:
+	if player.phys.state != HumanoidPhysics.State.NORMAL:
+		player.phys.force_reset()      # a ragdoll would drag the body back to where it lies
 	city.load_all_near(pos)
 	player.global_position = Vector3(pos.x, maxf(CityMap.ground_y(pos.x, pos.z), CityMap.road_height_at(pos.x, pos.z)) + 0.4, pos.z)
 	player.velocity = Vector3.ZERO
@@ -352,3 +375,167 @@ func _job_line() -> String:
 		"off":
 			return "\nWork %02d:00 · %s" % [int(j.start), j.place_name]
 	return ""
+
+
+# ------------------------------------------------------------------ vehicles (Priority 3)
+func _vehicle_line() -> String:
+	if player == null or player.vehicle == null:
+		return ""
+	var v := player.vehicle
+	var d: Dictionary = v.get("def")
+	var core: VehicleCore = v.get("core")
+	var s := "\n%s · %d km/h · condition %d%%" % [d.get("name", ""), int(float(v.call("speed")) * 3.6), int(core.health)]
+	if v is Aircraft:
+		s += " · alt %dm%s" % [int((v as Aircraft).altitude()), "" if (v as Aircraft).is_heli else " · throttle %d%%" % int((v as Aircraft).throttle * 100.0)]
+	return s
+
+
+## Testing aids: demo_vehicles (showroom line-up), demo_drive=<id>, demo_crash=<id>.
+func _vehicle_demos() -> void:
+	var args: Array = Array(OS.get_cmdline_user_args())
+	for a in args:
+		if a == "demo_vehicles":
+			# every vehicle type parked in a row on the airfield apron, camera above
+			var base := CityMap.cell_center(-6, -5) + Vector3(-20, 0, -4)
+			city.load_all_near(base)
+			var ids: Array = ["compact", "sedan", "taxi", "suv", "pickup", "van", "sports", "police", "ambulance", "jeep"]
+			var x := 0.0
+			for id in ids:
+				var spot := {"key": "demo_" + id, "vid": id, "pos": base + Vector3(x, 0, 0), "yaw": 0.0, "owner": "", "node": null, "moved": false,
+					"paint": VehicleDB.paint_for(id, vehicles.rng)}
+				vehicles.spawn(spot)
+				x += float(VehicleDB.get_def(id).wid) + 1.6
+			var bus := {"key": "demo_bus", "vid": "bus", "pos": base + Vector3(x + 2.0, 0, 3.0), "yaw": 0.0, "owner": "", "node": null, "moved": false, "paint": Color(0.15, 0.45, 0.75)}
+			vehicles.spawn(bus)
+			player.global_position = base + Vector3(-4, 0.2, 9)
+			var cam3 := Camera3D.new()
+			cam3.far = 900.0
+			add_child(cam3)
+			var mid := base + Vector3(x * 0.5, 0.8, 0)
+			cam3.look_at_from_position(mid + Vector3(-x * 0.18, 5.5, 13.0), mid + Vector3(0, -0.6, 0))
+			cam3.current = true
+			environment.camera_ref = cam3
+		elif a.begins_with("demo_drive=") or a.begins_with("demo_crash="):
+			var id: String = String(a).substr(11)
+			# out on the street next to the player's own car (the player starts indoors)
+			var ks: Dictionary = vehicles.player_car_spot()
+			var front: Vector3 = (ks.pos as Vector3) if not ks.is_empty() else player.global_position
+			var road_yaw: float = float(ks.get("yaw", 0.0))
+			front += Basis(Vector3.UP, road_yaw) * Vector3(-3.6, 0, -8.0)
+			var cat := VehicleDB.category(id)
+			var pos := front
+			if cat == "water":
+				var rs: Dictionary = vehicles.spot("boat_river_2")
+				pos = (rs.pos as Vector3) + Vector3(0, 0, -12.0) if not rs.is_empty() else Vector3(CityMap.RIVER_X, CityMap.water_level_at(CityMap.RIVER_X, 70.0) + 0.2, 70.0)
+			elif cat == "air":
+				var rw := CityMap.cell_center(-7, -5)
+				pos = Vector3(rw.x - 18.0, CityMap.ground_y(rw.x, rw.z) + 0.1, rw.z)
+			teleport_player(pos + Basis(Vector3.UP, road_yaw) * Vector3(2.5, 0, 1.5))
+			var spot2 := {"key": "demo_" + id, "vid": id, "pos": pos, "yaw": -PI * 0.5 if cat == "air" else (0.0 if cat == "water" else road_yaw), "owner": "player", "node": null, "moved": true,
+				"paint": Color(0.75, 0.1, 0.1) if id == "sedan" else VehicleDB.paint_for(id, vehicles.rng)}
+			var v := vehicles.spawn(spot2)
+			var crash: bool = String(a).begins_with("demo_crash=")
+			get_tree().create_timer(0.6, true, true).timeout.connect(func() -> void:
+				player.enter_vehicle(v)
+				if crash and v is Car:
+					# straight into a solid wall at speed
+					var wall := Geo.static_box(self, Transform3D(v.global_basis, v.global_transform * Vector3(0, 1.2, -22.0)), Vector3(8, 2.4, 1.0), Color(0.55, 0.55, 0.58))
+					wall.name = "CrashWall"
+					(v as Car).linear_velocity = -v.global_basis.z * 24.0
+					(v as Car).sleeping = false
+					(v as Car).reset_motion_tracking()
+					# after the impact, look at the front corner of the wreck
+					get_tree().create_timer(2.6, true, true).timeout.connect(func() -> void:
+						var c4 := Camera3D.new()
+						add_child(c4)
+						var fwd := -v.global_basis.z
+						var side := v.global_basis.x
+						c4.look_at_from_position(v.global_position + fwd * 3.4 - side * 4.6 + Vector3(0, 2.3, 0), v.global_position + fwd * 0.6 + Vector3(0, 0.5, 0))
+						c4.current = true
+						environment.camera_ref = c4)
+				elif cat == "air" and not v.get("is_heli"):
+					(v as RigidBody3D).sleeping = false
+				if "autodrive" in args:
+					PlayerInput.demo_move = Vector2(0.0 if cat == "water" else 0.25, -1.0))
+		elif a.begins_with("demo_fly="):
+			# already airborne over the city
+			var fid: String = String(a).substr(9)
+			var over := CityMap.block_center(1, 1) + Vector3(-160.0, 0, 40.0)
+			city.load_all_near(over + Vector3(140, 0, 0))
+			var fspot := {"key": "demo_" + fid, "vid": fid, "pos": over + Vector3(0, 95.0 if fid == "plane" else 55.0, 0), "yaw": -PI * 0.5, "owner": "player", "node": null, "moved": true,
+				"paint": VehicleDB.paint_for(fid, vehicles.rng)}
+			var fv := vehicles.spawn(fspot) as RigidBody3D
+			fv.sleeping = false
+			fv.linear_velocity = Vector3(46.0, 0, 0) if fid == "plane" else Vector3(14.0, 0, 0)
+			fv.call("reset_motion_tracking")
+			stream_focus = fv
+			player.global_position = fv.global_position
+			player.enter_vehicle(fv)
+			if fid == "plane":
+				(fv as Aircraft).throttle = 0.8
+				PlayerInput.demo_sprint = true
+				PlayerInput.demo_move = Vector2(0.3, 0.1)
+			else:
+				fv.get("core").spin_speed = 1.0
+				PlayerInput.demo_move = Vector2(0.0, -0.6)
+
+
+# ------------------------------------------------------------------ injuries
+## Health reached 0: wake up in hospital a few hours later with a bill.
+func player_knocked_out() -> void:
+	var hospitals := city.places.filter(func(pl: Place) -> bool: return pl.type == "hospital")
+	var was_wanted := wanted.stars if wanted else 0
+	if wanted:
+		if was_wanted > 0:
+			wanted.arrests += 1
+		wanted.set_stars(0)
+		wanted._call_off()
+	fade_sleep(func() -> void:
+		var bill := mini(Game.get_money(), 150 + 100 * was_wanted)
+		if bill > 0:
+			Game.spend_money(bill, "hospital bill")
+		GameTime.advance(180.0)
+		player.injuries.heal_all()
+		player.stats.health = 60.0
+		player.set("_down_timer", -1.0)   # armed again for the next time
+		player.phys.force_reset()
+		if not hospitals.is_empty():
+			teleport_player((hospitals[0] as Place).entry_pos + Vector3(0, 0, 3))
+		EventBus.toast.emit(("You woke up at St. Calder General Hospital, under arrest. Bill + fine: $%d" if was_wanted > 0 else "You woke up at St. Calder General Hospital. Bill: $%d") % bill))
+
+
+## Testing aids: demo_police (a pursuit closing in), demo_hit (hit by a car: ragdoll + blood).
+func _action_demos() -> void:
+	var args: Array = Array(OS.get_cmdline_user_args())
+	var ks: Dictionary = vehicles.player_car_spot()
+	if ks.is_empty():
+		return
+	var street: Vector3 = (ks.pos as Vector3) + Basis(Vector3.UP, float(ks.yaw)) * Vector3(-3.6, 0, 0)
+	if "demo_police" in args:
+		teleport_player(street)
+		get_tree().create_timer(2.0, true, true).timeout.connect(func() -> void:
+			wanted.set_stars(3)
+			wanted.last_seen = player.global_position
+			for k in 2:
+				wanted._spawn_cruiser(player.global_position, 25.0, 70.0)
+			for k in 2:
+				var a := k * PI + 0.6
+				wanted.spawn_officer(player.global_position + Vector3(cos(a), 0, sin(a)) * 17.0)
+			cam.pitch = -24.0
+			cam.spring.spring_length = 12.0)
+	if "demo_hit" in args:
+		teleport_player(street)
+		get_tree().create_timer(2.0, true, true).timeout.connect(func() -> void:
+			# along the open lane (not toward the parked cars)
+			var fwd: Vector3 = Basis(Vector3.UP, float(ks.yaw)) * Vector3(0, 0, -1)
+			player.global_position += Basis(Vector3.UP, float(ks.yaw)) * Vector3(-1.5, 0, 0)
+			player.rotation.y = float(ks.yaw) + PI * 0.5
+			var from := player.global_position - fwd * 16.0
+			var car := vehicles.spawn({"key": "demo_hit", "vid": "pickup", "pos": from, "yaw": atan2(-fwd.x, -fwd.z), "owner": "", "node": null, "moved": true, "paint": Color(0.2, 0.3, 0.6)}) as Car
+			car.global_position = Vector3(from.x, player.global_position.y + 0.3, from.z)
+			car.sleeping = false
+			car.linear_velocity = fwd * 14.0
+			car.reset_motion_tracking()
+			cam.pitch = -32.0
+			cam.yaw = float(ks.yaw) + PI * 0.5
+			cam.spring.spring_length = 11.0)

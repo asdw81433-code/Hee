@@ -19,6 +19,7 @@ const STEP_HEIGHT := 0.42
 var appearance: CharacterAppearance
 var model: CharacterModel
 var phys: HumanoidPhysics
+var injuries: Injuries
 var collider: CollisionShape3D
 
 # ---- control inputs ----
@@ -71,6 +72,10 @@ func setup_humanoid(p_appearance: CharacterAppearance, detail: int = 0) -> void:
 		add_child(phys)
 	phys.mass = appearance.body_mass()
 	phys.setup(self)
+	if injuries == null:
+		injuries = Injuries.new()
+		add_child(injuries)
+		injuries.setup(self)
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(48.0)
 	safe_margin = 0.02
@@ -262,6 +267,8 @@ func _handle_collisions() -> void:
 
 func _on_landed(fall_speed: float) -> void:
 	landed.emit(fall_speed)
+	if injuries:
+		injuries.on_fall(fall_speed)
 	if fall_speed > 15.0:
 		phys.knock_down(Vector3(velocity.x, -fall_speed * 0.3, velocity.z))
 		phys.injury = minf(1.0, phys.injury + (fall_speed - 14.0) * 0.06)
@@ -305,6 +312,8 @@ func _animate(delta: float) -> void:
 # ------------------------------------------------------------------ physics hooks
 func receive_impact(info: ImpactData) -> void:
 	phys.receive_impact(info)
+	if injuries:
+		injuries.on_impact(info, phys.last_impact_part, phys.last_impact_dv)
 
 
 func begin_balance_step(dir: Vector3, length: float) -> void:

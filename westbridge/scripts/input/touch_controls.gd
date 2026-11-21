@@ -204,7 +204,7 @@ func _draw() -> void:
 			fill = Color(0.08, 0.1, 0.13, 0.2 * alpha)
 		draw_circle(pos, r, fill)
 		draw_arc(pos, r, 0, TAU, 40, ring if not editing else UIKit.ACCENT, 3.0 if not editing else 4.0, true)
-		var text: String = b["label"]
+		var text: String = PlayerInput.button_labels.get(id, b["label"])
 		if id == "interact" and interact_available and interact_text != "":
 			text = interact_text.split(" ")[0].to_upper()
 		var fs := int(clampf(r * 0.36, 13.0, 22.0))
