@@ -7,7 +7,8 @@ signal stats_updated(stats: Dictionary)
 
 var camera_rig: ThirdPersonCamera
 var interactor: PlayerInteractor
-var stats: Dictionary = {"health": 100.0, "stamina": 100.0, "hunger": 80.0, "energy": 85.0}
+var stats: Dictionary = {"health": 100.0, "stamina": 100.0, "hunger": 80.0, "energy": 85.0, "armor": 0.0}
+var arsenal: Arsenal
 var _attack_cooldown: float = 0.0
 var _punch_left: bool = false
 var _pending_hit: float = -1.0
@@ -36,6 +37,9 @@ func _ready() -> void:
 	phys.balance_skill = 0.6
 	phys.reaction_time = 0.12
 	phys.recovery_ability = 0.7
+	arsenal = Arsenal.new()
+	arsenal.setup(self)
+	add_child(arsenal)
 	interactor = PlayerInteractor.new()
 	interactor.name = "Interactor"
 	add_child(interactor)
@@ -48,7 +52,8 @@ func save_key() -> String:
 
 func save_state() -> Dictionary:
 	return {"pos": [global_position.x, global_position.y, global_position.z], "yaw": rotation.y,
-		"stats": stats.duplicate(), "appearance": appearance.to_dict(), "injury": phys.injury, "injuries": injuries.save_state() if injuries else {}}
+		"stats": stats.duplicate(), "appearance": appearance.to_dict(), "injury": phys.injury, "injuries": injuries.save_state() if injuries else {},
+		"arsenal": arsenal.save_state() if arsenal else {}}
 
 
 func load_state(d: Dictionary) -> void:
@@ -64,6 +69,8 @@ func load_state(d: Dictionary) -> void:
 	phys.injury = float(d.get("injury", 0.0))
 	if injuries and d.has("injuries"):
 		injuries.load_state(d["injuries"])
+	if arsenal and d.has("arsenal"):
+		arsenal.load_state(d["arsenal"])
 	velocity = Vector3.ZERO
 	if camera_rig:
 		camera_rig.set_target(self)
@@ -115,6 +122,18 @@ func _read_controls(_delta: float) -> void:
 		crouching = not crouching
 	if PlayerInput.just_pressed("interact") and interactor:
 		interactor.interact()
+	if PlayerInput.just_pressed("weapon_wheel") or Input.is_action_just_pressed("weapon_wheel"):
+		var w := Game.current_world
+		if w and w.has_method("open_weapon_wheel"):
+			w.open_weapon_wheel()
+	if arsenal and arsenal.current != "fists":
+		phys.blocking = false
+		arsenal.update(get_physics_process_delta_time())
+		if arsenal.aiming:
+			desired_speed = minf(desired_speed, jog_speed)
+		return
+	if arsenal:
+		arsenal.update(get_physics_process_delta_time())
 	phys.blocking = PlayerInput.block and phys.has_control()
 	model.animator.set_hold("hold_block" if phys.blocking else "none")
 	if PlayerInput.just_pressed("attack"):
@@ -266,13 +285,17 @@ func enter_vehicle(v: Node3D) -> bool:
 	model.reparent(core, false)
 	model.transform = Transform3D(Basis(Vector3.UP, PI), (core.parts.seat as Vector3) - Vector3(0, 0.46, -0.05))
 	model.animator.set_state("sit")
+	if String(v.get("vid")) != "jetski":
+		model.animator.set_hold("hold_steer")
 	core.start_engine_sound()
+	if camera_rig and camera_rig.first_person:
+		core.enable_mirror(true)
 	core.enable_headlight_beam(true)
 	if camera_rig:
 		camera_rig.follow_vehicle = v
 	var cat := VehicleDB.category(String(v.get("vid")))
 	PlayerInput.button_labels = {"vehicle": "EXIT", "attack": "HORN", "block": "BRAKE" if cat != "air" else ("DOWN" if v.get("is_heli") else "BRAKE"),
-		"sprint": "BOOST" if cat == "land" else ("UP" if v.get("is_heli") else "THRTL"), "jump": "H.BRAKE", "interact": "USE", "crouch": "LIGHTS"}
+		"sprint": "BOOST" if cat == "land" else ("UP" if v.get("is_heli") else "THRTL"), "jump": "H.BRAKE", "interact": "JOB" if String(v.get("vid")) in ["taxi", "police"] else "USE", "crouch": "LIGHTS", "reload": "RADIO"}
 	EventBus.controls_layout_changed.emit()
 	if String(v.get("owner_tag")) in ["", "traffic", "service"]:
 		EventBus.world_event.emit({"type": "carjacking" if hijack else "vehicle_theft", "position": v.global_position, "radius": 30.0 if hijack else 20.0,
@@ -296,6 +319,8 @@ func exit_vehicle(bail_velocity: Vector3 = Vector3.ZERO) -> void:
 	var core: VehicleCore = v.get("core")
 	core.stop_engine_sound()
 	core.enable_headlight_beam(false)
+	core.enable_mirror(false)
+	model.animator.set_hold("none")
 	core.siren = false
 	model.reparent(self, false)
 	model.transform = _model_local
@@ -312,6 +337,8 @@ func exit_vehicle(bail_velocity: Vector3 = Vector3.ZERO) -> void:
 		camera_rig.follow_vehicle = null
 	PlayerInput.button_labels = {}
 	EventBus.controls_layout_changed.emit()
+	if arsenal:
+		arsenal.apply_labels()
 	if bail_velocity.length() > 5.0:
 		phys.knock_down(bail_velocity)
 
@@ -381,11 +408,17 @@ func _drive(_delta: float) -> void:
 			ctl.steer = -mv.x
 			ctl.handbrake = hand
 			ctl.horn = PlayerInput.just_pressed("attack")
+	if (PlayerInput.just_pressed("reload") or Input.is_action_just_pressed("reload")) and Game.current_world and Game.current_world.get("radio"):
+		Game.current_world.radio.next_station()
 	if PlayerInput.just_pressed("crouch"):
 		var core: VehicleCore = v.get("core")
 		core.lights_on = not core.lights_on
 		if v.get("def").get("police", false) or String(v.get("vid")) == "ambulance":
 			core.siren = core.lights_on
-	if PlayerInput.just_pressed("vehicle") or PlayerInput.just_pressed("interact"):
+	if PlayerInput.just_pressed("interact"):
+		var w := Game.current_world
+		if w and w.get("missions") and (w.missions as MissionManager).vehicle_action(v):
+			return
+	if PlayerInput.just_pressed("vehicle"):
 		var sp: float = v.call("speed")
 		exit_vehicle(v.get("linear_velocity") if sp > 6.0 else Vector3.ZERO)

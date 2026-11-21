@@ -310,4 +310,17 @@ static func _build() -> AnimationLibrary:
 	var work_b := P({"S": Vector3(10, 0, 0), "LUA": Vector3(-32, 0, 14), "RUA": Vector3(-44, 0, -8), "LLA": Vector3(-58, 0, 0), "RLA": Vector3(-36, 0, 0), "Hd": Vector3(16, 6, 0)})
 	add.call("hold_work", _clip("hold_work", 1.6, true, [[0.0, work_a], [0.8, work_b], [1.6, work_a]]))
 	add.call("hold_block", _clip("hold_block", 1.0, true, [[0.0, guard], [1.0, guard]]))
+	# guns + driving
+	var aim_p := P({"RUA": Vector3(-86, 14, -4), "RLA": Vector3(-6, 0, 0), "LUA": Vector3(-78, -34, 10), "LLA": Vector3(-34, 0, 0), "C": Vector3(0, 6, 0), "Hd": Vector3(4, -6, 0)})
+	add.call("hold_aim_pistol", _clip("hold_aim_pistol", 1.0, true, [[0.0, aim_p], [1.0, aim_p]]))
+	var aim_r := P({"RUA": Vector3(-62, 18, -18), "RLA": Vector3(-70, 0, 0), "LUA": Vector3(-74, -28, 12), "LLA": Vector3(-26, 0, 0), "C": Vector3(0, 12, 0), "Hd": Vector3(6, -10, 0)})
+	add.call("hold_aim_rifle", _clip("hold_aim_rifle", 1.0, true, [[0.0, aim_r], [1.0, aim_r]]))
+	var low_p := P({"RUA": Vector3(-18, 0, -8), "RLA": Vector3(-34, 0, 0)})
+	add.call("hold_gun_low", _clip("hold_gun_low", 1.0, true, [[0.0, low_p], [1.0, low_p]]))
+	var low_r := P({"RUA": Vector3(-26, 10, -14), "RLA": Vector3(-84, 0, 0), "LUA": Vector3(-40, -20, 10), "LLA": Vector3(-74, 0, 0)})
+	add.call("hold_rifle_low", _clip("hold_rifle_low", 1.0, true, [[0.0, low_r], [1.0, low_r]]))
+	var bat := P({"RUA": Vector3(-30, 20, -30), "RLA": Vector3(-96, 0, 0), "LUA": Vector3(-34, -10, 20), "LLA": Vector3(-92, 0, 0)})
+	add.call("hold_bat", _clip("hold_bat", 1.0, true, [[0.0, bat], [1.0, bat]]))
+	var steer := P({"RUA": Vector3(-72, 0, -14), "RLA": Vector3(-34, 0, 0), "LUA": Vector3(-72, 0, 14), "LLA": Vector3(-34, 0, 0), "RH": Vector3(-10, 0, 10), "LH": Vector3(-10, 0, -10)})
+	add.call("hold_steer", _clip("hold_steer", 1.0, true, [[0.0, steer], [1.0, steer]]))
 	return lib

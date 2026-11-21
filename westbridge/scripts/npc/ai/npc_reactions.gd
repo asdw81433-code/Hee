@@ -90,3 +90,18 @@ static func _victim(n: NPCData, inst_id: int, severity: float, place: String, m:
 	else:
 		n.reaction = "shout"
 	n.reaction_until = GameTime.total_minutes + m.rng.randf_range(8.0, 20.0) * GameTime.minutes_per_second
+
+
+
+## Gunshots / explosions nearby: everybody runs, some call the police.
+static func panic(n: NPCData, pos: Vector3, inst_id: int, m: NPCManager) -> void:
+	var now := GameTime.total_minutes
+	if n.reaction == "flee" and n.reaction_until > now:
+		return
+	n.reaction = "flee"
+	n.reaction_source = pos
+	n.reaction_until = now + m.rng.randf_range(12.0, 25.0) * GameTime.minutes_per_second
+	n.emotion.add("fear", 0.8)
+	n.memory.add("heard_gunshots", inst_id, now, m.place_name(n.at_place), 0.6, -0.7)
+	if inst_id == NPCData.PLAYER_ID and m.rng.randf() < 0.18 + n.personality.get_trait("honesty") * 0.2:
+		EventBus.world_event.emit({"type": "police_report", "position": pos, "reporter": n.id, "suspect": inst_id, "time": now})

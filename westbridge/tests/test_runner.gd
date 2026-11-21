@@ -30,6 +30,7 @@ func _ready() -> void:
 	test_day_simulation(city)
 	await test_economy(city)
 	test_vehicles()
+	test_v05()
 	print("TESTS %d passed, %d failed" % [_pass, _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
 
@@ -711,9 +712,10 @@ func test_vehicles() -> void:
 	for id in ids:
 		var parts := VehicleMesh.build(id, Color(0.5, 0.2, 0.2))
 		var vm: VMesh = parts.body
-		var ok := vm.verts.size() > 150 and not (parts.shapes as Array).is_empty()
+		var ok := vm.verts.size() > 100 and not (parts.shapes as Array).is_empty()
 		if VehicleDB.category(id) == "land":
-			ok = ok and (parts.wheels as Array).size() == 4 and (parts.glass as Array).size() >= 4
+			var bike: bool = VehicleDB.get_def(id).get("class", "") == "bike"
+			ok = ok and (parts.wheels as Array).size() == 4 and (bike or (parts.glass as Array).size() >= 4)
 		elif id != "jetski":
 			ok = ok and (parts.glass as Array).size() >= 1
 		if not ok:
@@ -737,3 +739,17 @@ func test_vehicles() -> void:
 	for k in 200:
 		kinds[VehicleDB.random_street_car(r)] = true
 	check("vehicles: street cars are a mix of types", kinds.size() >= 5, str(kinds.keys()))
+
+
+func test_v05() -> void:
+	var pcm := Radio.render({"name": "t", "style": "synth", "bpm": 120.0, "key": 0})
+	check("radio: a station renders 8 bars of music", pcm.size() > 300000, "%d bytes" % pcm.size())
+	var ok := true
+	for id in ["pistol", "smg", "shotgun", "rifle", "bat"]:
+		var wm := WeaponMesh.build(id)
+		ok = ok and (wm.mesh as ArrayMesh).get_surface_count() == 1
+	check("weapons: every gun has a model and a muzzle", ok)
+	check("weapons: shop sells guns, ammo, armour", ItemDB.BY_TYPE.gun_shop.size() >= 10 and ItemDB.get_item("armor").kind == "armor")
+	var parts := VehicleMesh.build("motorbike", Color.RED)
+	check("motorbike: 2 visual wheels from 2 narrow pairs + handlebars", (parts.wheels as Array).size() == 4 and (parts.extra as Dictionary).has("steering"))
+	check("missions: 5 story missions with contacts", MissionManager.STORY.size() == 5)

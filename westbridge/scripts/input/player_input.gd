@@ -8,6 +8,8 @@ static var touch_look: Vector2 = Vector2.ZERO     ## accumulated drag pixels thi
 static var touch_sprint: bool = false
 static var touch_block: bool = false
 static var touch_crouch: bool = false
+static var touch_attack: bool = false       ## held (automatic fire)
+static var attack_held: bool = false
 static var _touch_pressed: Dictionary = {}        ## one-shot buttons: jump, interact, attack, vehicle, pause
 
 static var mouse_look: Vector2 = Vector2.ZERO
@@ -19,6 +21,7 @@ static var block: bool = false
 static var crouch: bool = false
 static var enabled: bool = true
 static var button_labels: Dictionary = {}
+static var just_pressed_cam: bool = false          ## V / CAM button (read by the camera)
 static var demo_move: Vector2 = Vector2.ZERO       ## testing aid: scripted stick input
 static var demo_sprint: bool = false           ## touch button id -> label while driving etc.
 
@@ -38,8 +41,13 @@ static func poll() -> void:
 	touch_look = Vector2.ZERO
 	mouse_look = Vector2.ZERO
 	sprint = touch_sprint or Input.is_action_pressed("sprint") or demo_sprint
+	if Input.is_action_just_pressed("camera_mode") or _touch_pressed.get("camera_mode", false):
+		_touch_pressed.erase("camera_mode")
+		if enabled:
+			just_pressed_cam = true
 	walk = Input.is_action_pressed("walk")
 	block = touch_block or Input.is_action_pressed("block")
+	attack_held = touch_attack or Input.is_action_pressed("attack")
 	if not enabled:
 		move = Vector2.ZERO
 		look = Vector2.ZERO

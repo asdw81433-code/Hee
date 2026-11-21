@@ -203,3 +203,7 @@ func hit_at(world_point: Vector3, world_dir: Vector3, strength: float) -> void:
 func reset_motion_tracking() -> void:
 	_prev_vel = linear_velocity
 	_grace = 0.4
+
+
+func bullet_at(world_point: Vector3, world_dir: Vector3, dmg: float) -> void:
+	core.bullet_at(world_point, world_dir, dmg)

@@ -171,7 +171,15 @@ Wanted: crimes from world_event / police_report -> stars; dispatches cruisers (P
 - People are CharacterBody3D, so cars can't push them physically. Each car has an Area3D sensor, and only a car moving *into* someone (closing speed above 1.5 m/s) produces an impact. That impact goes through `ImpactData.from_object` (ragdoll, injuries, blood).
 - The driver's model is re-parented into the vehicle (seat transform), so it is never a frame behind when physics interpolation is on.
 
-## 8. Roadmap (next phases)
+## 8. Update 0.5 (first person, combat, navigation, missions)
+
+- **First person**: `ThirdPersonCamera.first_person` places the camera at the Head bone. In a vehicle the camera works in the vehicle's basis with free look; while ragdolled it uses the PhysicalBone head. `HeadHider` (a SkeletonModifier3D) scales the Head bone to 1% at pose level only (the mesh is untouched). `trauma` drives the camera shake, and a screen-texture shader adds blur and desaturation at low health.
+- **Combat**: `Arsenal` (on the player) owns the weapons and ammo. A shot is a hitscan from the camera to find the aim point, then a second ray from the muzzle to that point (with spread and pellets). Hits on people go through `ImpactData(BULLET)`, which feeds the injuries (bleeding) and ragdoll. Hits on vehicles call `bullet_at` (glass or a small dent, engine damage). Every shot raises a `gunfire` world event, which drives NPC panic, police reports and the wanted level.
+- **Navigation**: `Minimap` draws `Traffic.edges` heading-up. The GPS line is `Traffic.route()` (AStar3D) from the player to the waypoint, refreshed every 1.2 s.
+- **Missions**: `MissionManager` runs async step scripts (`_m_<id>`) on top of `_until(cond, bad, timeout)`. That helper fails the mission when you black out, get arrested, a mission vehicle is wrecked, the timer runs out or the mission is cancelled. `MissionMarker` triggers on entering (after having been outside), and optionally only in a vehicle or once stopped. `RouteDriver` drives the race rivals, fleeing cars and chasing police cars. Side jobs (taxi, vigilante) reuse the same helpers.
+- **Radio**: each station renders 8 bars of PCM in a WorkerThreadPool task the first time you tune in (`Radio.render`), then loops.
+
+## 9. Roadmap (next phases)
 
 | Phase | Content | Status |
 |---|---|---|

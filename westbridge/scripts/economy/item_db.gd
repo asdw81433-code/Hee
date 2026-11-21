@@ -58,6 +58,17 @@ const ITEMS := {
 	"fishing_rod": {"name": "Fishing rod", "kind": "tool", "cat": "tool", "price": 45},
 	"newspaper": {"name": "Westbridge Gazette", "kind": "misc", "cat": "misc", "price": 2, "desc": "job ads"},
 	"lottery": {"name": "Scratch lottery ticket", "kind": "misc", "cat": "misc", "price": 3, "desc": "scratch to win up to $500"},
+	# --- weapons (Calder Arms)
+	"bat": {"name": "Baseball bat", "kind": "weapon", "cat": "weapon", "price": 45},
+	"pistol": {"name": "M9 Pistol", "kind": "weapon", "cat": "weapon", "price": 380},
+	"smg": {"name": "Vector SMG", "kind": "weapon", "cat": "weapon", "price": 1450},
+	"shotgun": {"name": "Pump shotgun", "kind": "weapon", "cat": "weapon", "price": 900},
+	"rifle": {"name": "Carbine rifle", "kind": "weapon", "cat": "weapon", "price": 2600},
+	"ammo_pistol": {"name": "Pistol rounds x24", "kind": "ammo", "cat": "weapon", "price": 30},
+	"ammo_smg": {"name": "SMG rounds x60", "kind": "ammo", "cat": "weapon", "price": 55},
+	"ammo_shotgun": {"name": "Shotgun shells x12", "kind": "ammo", "cat": "weapon", "price": 35},
+	"ammo_rifle": {"name": "Rifle rounds x60", "kind": "ammo", "cat": "weapon", "price": 70},
+	"armor": {"name": "Body armour", "kind": "armor", "cat": "weapon", "price": 250},
 	"scrap": {"name": "Scrap metal", "kind": "misc", "cat": "misc", "price": 6, "desc": "sell at a scrapyard"},
 }
 
@@ -90,6 +101,7 @@ const BY_TYPE := {
 	"campground": ["water", "energy_bar", "flashlight"],
 	"transit": ["coffee", "newspaper", "water", "sandwich"],
 	"church": [],
+	"gun_shop": ["pistol", "smg", "shotgun", "rifle", "bat", "ammo_pistol", "ammo_smg", "ammo_shotgun", "ammo_rifle", "armor", "bandage", "first_aid"],
 }
 ## Items a place will buy back (40 % of the base price).
 const BUYS := {"scrapyard": ["scrap"], "mall": ["hoodie", "polo", "blazer", "puffer", "sneakers", "boots", "cap", "beanie", "sunglasses", "backpack"], "fish_market": ["fresh_fish"]}

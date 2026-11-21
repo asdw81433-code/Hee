@@ -36,6 +36,13 @@ var _playback: AudioStreamGeneratorPlayback
 var _phase: float = 0.0
 var engine_rpm: float = 0.0         ## 0..1 for the sound
 var _head_spot: SpotLight3D
+var steer_visual: float = 0.0       ## -1..1 from the driver (turns the steering wheel)
+var _steer_pivot: Node3D
+var _steer_axis := Vector3.FORWARD
+var _cluster: Label3D
+var _mirror_vp: SubViewport
+var _mirror_cam: Camera3D
+var _mirror_mi: MeshInstance3D
 
 static var _mats: Dictionary = {}
 
@@ -184,6 +191,30 @@ func setup(p_vehicle: Node3D, p_parts: Dictionary, double_sided: bool = false) -
 		pivot.add_child(mi3)
 		add_child(pivot)
 		spinners.append({"node": pivot, "axis": s.axis, "rpm": float(s.rpm)})
+	var ex: Dictionary = parts.extra
+	if ex.has("steering"):
+		_steer_pivot = Node3D.new()
+		_steer_pivot.name = "SteeringWheel"
+		_steer_pivot.position = ex.steering.pos
+		_steer_axis = ex.steering.axis
+		var smi := MeshInstance3D.new()
+		smi.mesh = (ex.steering.mesh as VMesh).commit()
+		smi.material_override = mat("paint")
+		_steer_pivot.add_child(smi)
+		add_child(_steer_pivot)
+	if ex.has("cluster"):
+		_cluster = Label3D.new()
+		_cluster.name = "Gauges"
+		_cluster.position = ex.cluster
+		_cluster.rotation.x = -0.45
+		_cluster.font_size = 44
+		_cluster.outline_size = 0
+		_cluster.pixel_size = 0.0011
+		_cluster.modulate = Color(0.55, 0.85, 1.0)
+		_cluster.shaded = false
+		_cluster.double_sided = false
+		_cluster.text = "0"
+		add_child(_cluster)
 	var lf: Array = parts.lights_front
 	engine_pos = (lf[0] + lf[lf.size() - 1]) * 0.5 + Vector3(0, 0.25, 0.6) if not lf.is_empty() else Vector3(0, 1, 0)
 
@@ -201,6 +232,19 @@ func _light_box(p: Vector3, size: Vector3, kind: String) -> MeshInstance3D:
 
 
 func _process(delta: float) -> void:
+	if _steer_pivot:
+		_steer_pivot.basis = Basis(_steer_axis, -steer_visual * 2.2)
+	if _cluster and vehicle.get("driver") != null:
+		var sp := (vehicle.get("linear_velocity") as Vector3).length()
+		if vehicle is Aircraft:
+			var ac := vehicle as Aircraft
+			_cluster.text = "SPD %3d\nALT %3d\nHDG %03d" % [int(sp * 3.6), int(ac.altitude()), int(fposmod(-rad_to_deg(ac.rotation.y), 360.0))]
+		else:
+			var bars := int(clampf(engine_rpm, 0.0, 1.0) * 10.0)
+			_cluster.text = "%d\n%s" % [int(sp * 3.6), "|".repeat(bars) + ".".repeat(10 - bars)]
+	if _mirror_vp and _mirror_cam:
+		var gt := global_transform
+		_mirror_cam.global_transform = Transform3D(gt.basis * Basis(Vector3.UP, PI), gt * ((parts.extra.mirror as Vector3) + Vector3(0, 0.25, 0.4)))
 	for s in spinners:
 		(s.node as Node3D).rotate_object_local(s.axis, float(s.rpm) / 60.0 * TAU * delta * spin_speed)
 	# lights
@@ -250,6 +294,37 @@ func enable_headlight_beam(on: bool) -> void:
 		_head_spot = null
 
 
+## Rear-view mirror (only while the player drives in first person: costs a render).
+func enable_mirror(on: bool) -> void:
+	if on and _mirror_vp == null and (parts.extra as Dictionary).has("mirror"):
+		_mirror_vp = SubViewport.new()
+		_mirror_vp.size = Vector2i(192, 64)
+		_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(_mirror_vp)
+		_mirror_cam = Camera3D.new()
+		_mirror_cam.far = 140.0
+		_mirror_cam.fov = 50.0
+		_mirror_vp.add_child(_mirror_cam)
+		_mirror_mi = MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.3, 0.1)
+		_mirror_mi.mesh = qm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_texture = _mirror_vp.get_texture()
+		m.uv1_scale = Vector3(-1, 1, 1)
+		m.uv1_offset = Vector3(1, 0, 0)
+		_mirror_mi.material_override = m
+		_mirror_mi.position = parts.extra.mirror
+		add_child(_mirror_mi)
+	elif not on and _mirror_vp:
+		_mirror_vp.queue_free()
+		_mirror_mi.queue_free()
+		_mirror_vp = null
+		_mirror_cam = null
+		_mirror_mi = null
+
+
 # ------------------------------------------------------------------ damage
 ## World-space hit: dents bodywork near the point, cracks/breaks glass, lights,
 ## bumpers. `energy` ~ impact speed in m/s (or punch strength).
@@ -294,6 +369,28 @@ func damage_at(world_point: Vector3, world_dir: Vector3, energy: float) -> void:
 		if (l as Node3D).visible and (l as Node3D).position.distance_to(lp) < radius * 0.8 and energy > 6.0:
 			(l as Node3D).visible = false
 	apply_health_damage(energy * energy * 0.035 + energy * 0.25)
+
+
+## A bullet: breaks the pane it hits, otherwise a small dent; engine hits hurt more.
+func bullet_at(world_point: Vector3, world_dir: Vector3, dmg: float) -> void:
+	var inv := global_transform.affine_inverse()
+	var lp := inv * world_point
+	var ld := (inv.basis * world_dir).normalized()
+	for k in glass.keys():
+		var g: Dictionary = glass[k]
+		if int(g.state) < 2 and (g.center as Vector3).distance_to(lp) < 0.75:
+			g.hp = float(g.hp) - dmg * 1.6
+			if float(g.hp) <= 0.0:
+				break_glass(k)
+			elif int(g.state) == 0:
+				g.state = 1
+				(g.mi as MeshInstance3D).material_override = mat("glass_cracked")
+			return
+	body_vm.dent(lp, ld, 0.025, 0.14)
+	for l in lights_front + lights_rear:
+		if (l as Node3D).visible and (l as Node3D).position.distance_to(lp) < 0.25:
+			(l as Node3D).visible = false
+	apply_health_damage(dmg * (0.45 if lp.distance_to(engine_pos) < 1.1 else 0.12))
 
 
 func apply_health_damage(amount: float) -> void:

@@ -561,6 +561,15 @@ func _on_impacted(body: Node, info: Dictionary) -> void:
 
 
 func _on_world_event(ev: Dictionary) -> void:
+	if ev.get("type", "") in ["gunfire", "explosion"]:
+		var ppos: Vector3 = ev.position
+		var who = ev.get("instigator")
+		var iid: int = NPCData.PLAYER_ID if who is PlayerController else -1
+		for id in body_of.keys():
+			var nn: NPCData = npcs[id]
+			if nn.pos.distance_to(ppos) < float(ev.get("radius", 40.0)):
+				NPCReactions.panic(nn, ppos, iid, self)
+		return
 	if ev.get("type", "") != "assault":
 		return
 	var pos: Vector3 = ev.position

@@ -23,6 +23,7 @@ var _hit_area: Area3D
 var _hit_cooldown: Dictionary = {}
 var _horn_t: float = 0.0
 var crash_count: int = 0
+var _last_hit: float = 0.0
 
 
 func setup(p_vid: String, p_paint: Color) -> void:
@@ -147,6 +148,7 @@ func _physics_process(delta: float) -> void:
 	var max_steer := lerpf(0.6, 0.16, clampf(absf(fs) / 32.0, 0.0, 1.0))
 	_steer = move_toward(_steer, float(c.steer) * max_steer, delta * 2.6)
 	steering = _steer          # positive = left (unlike engine_force, this matches our -Z forward)
+	core.steer_visual = _steer / 0.6
 	# honk
 	if c.horn and _horn_t <= 0.0:
 		_horn_t = 1.0
@@ -163,6 +165,7 @@ func _detect_crash(delta: float) -> void:
 		return
 	var dv := _prev_vel - linear_velocity
 	var hit := dv.length()
+	_last_hit = hit
 	_prev_vel = linear_velocity
 	if hit < 4.0 or delta <= 0.0:
 		return
@@ -219,3 +222,7 @@ func hit_at(world_point: Vector3, world_dir: Vector3, strength: float) -> void:
 func reset_motion_tracking() -> void:
 	_prev_vel = linear_velocity
 	_grace = 0.4
+
+
+func bullet_at(world_point: Vector3, world_dir: Vector3, dmg: float) -> void:
+	core.bullet_at(world_point, world_dir, dmg)

@@ -224,7 +224,7 @@ func spawn(s: Dictionary) -> Node3D:
 			ac.setup(vid, s.paint)
 			node = ac
 		_:
-			var car := Car.new()
+			var car: Car = Bike.new() if VehicleDB.get_def(vid).get("class", "") == "bike" else Car.new()
 			car.setup(vid, s.paint)
 			node = car
 	node.set("owner_tag", s.owner)

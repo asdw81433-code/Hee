@@ -20,6 +20,11 @@ var extra_info: Callable = Callable()
 var _status_panel: PanelContainer
 var _hurt: ColorRect                    ## red vignette when badly hurt / bleeding
 var _stars: Label
+var _weapon: Label
+var _cross: Control
+var _cross_on: bool = false
+var _hit_flash: float = 0.0
+var _cross_spread: float = 8.0
 var _side_buttons: Array = []           ## MAP / BAG: kept just below the status panel
 
 
@@ -88,7 +93,7 @@ func _build_top_left() -> void:
 	row.add_child(_clock)
 	_money = UIKit.label("$0", 24, Color(0.55, 0.95, 0.55))
 	row.add_child(_money)
-	for k in [["health", Color(0.9, 0.3, 0.3)], ["stamina", Color(0.95, 0.8, 0.3)], ["hunger", Color(0.9, 0.55, 0.25)], ["energy", Color(0.4, 0.7, 0.95)]]:
+	for k in [["health", Color(0.9, 0.3, 0.3)], ["stamina", Color(0.95, 0.8, 0.3)], ["hunger", Color(0.9, 0.55, 0.25)], ["energy", Color(0.4, 0.7, 0.95)], ["armor", Color(0.7, 0.75, 0.85)]]:
 		var bar := ProgressBar.new()
 		bar.custom_minimum_size = Vector2(230, 10)
 		bar.show_percentage = false
@@ -127,6 +132,41 @@ func add_map_button(map: MapScreen) -> void:
 	btn.position = Vector2(14, 168)
 	root.add_child(btn)
 	_side_buttons.append(btn)
+
+
+## Weapon name + ammo (top right) and the crosshair (only while aiming / in first person).
+func set_weapon(text: String, crosshair: bool, hit_recent: bool, spread: float) -> void:
+	if _weapon == null:
+		_weapon = UIKit.label("", 26, Color(1, 1, 1))
+		_weapon.add_theme_color_override("font_outline_color", Color.BLACK)
+		_weapon.add_theme_constant_override("outline_size", 6)
+		_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UIKit.anchor(_weapon, Control.PRESET_TOP_RIGHT, Vector2(-520, 116), Vector2(430, 40))
+		_weapon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(_weapon)
+		_cross = Control.new()
+		_cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cross.draw.connect(func() -> void:
+			if not _cross_on:
+				return
+			var c := _cross.size * 0.5
+			var col := Color(1.0, 0.3, 0.25) if _hit_flash > 0.0 else Color(1, 1, 1, 0.9)
+			var g := _cross_spread
+			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				_cross.draw_line(c + d * g, c + d * (g + 12.0), Color(0, 0, 0, 0.6), 4.0)
+				_cross.draw_line(c + d * g, c + d * (g + 12.0), col, 2.0)
+			_cross.draw_circle(c, 2.5, col)
+			if _hit_flash > 0.0:
+				for d2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+					_cross.draw_line(c + d2 * 7.0, c + d2 * 15.0, col, 2.5))
+		root.add_child(_cross)
+	_weapon.text = text
+	_weapon.visible = text != ""
+	_cross_on = crosshair
+	_hit_flash = 0.15 if hit_recent else maxf(0.0, _hit_flash - get_process_delta_time())
+	_cross_spread = lerpf(_cross_spread, spread, 0.3)
+	_cross.queue_redraw()
 
 
 ## Wanted stars (top right), flashing red/blue while the police can see you.

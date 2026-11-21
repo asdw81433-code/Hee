@@ -2,7 +2,7 @@ class_name ImpactData
 extends RefCounted
 ## Describes one physical impact on a character.
 
-enum Source { PUNCH, KICK, PUSH, OBJECT, VEHICLE, FALL, BUMP, WALL, EXPLOSION }
+enum Source { PUNCH, KICK, PUSH, OBJECT, VEHICLE, FALL, BUMP, WALL, EXPLOSION, BULLET }
 
 var position: Vector3 = Vector3.ZERO      ## world-space contact point
 var direction: Vector3 = Vector3.FORWARD  ## normalized push direction

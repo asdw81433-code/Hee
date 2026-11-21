@@ -14,6 +14,8 @@ var values: Dictionary = {
 	"shadows": true,
 	"show_fps": true,
 	"blood": true,
+	"first_person": false,
+	"radio_station": 0,
 	"cam_sensitivity": 1.0,
 	"cam_invert_y": false,
 	"cam_distance": 4.2,

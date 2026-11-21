@@ -19,6 +19,7 @@ var unconscious: float = 0.0          ## seconds left lying down
 var _drip_t: float = 0.0
 var _heal_acc: float = 0.0
 var base_strength: float = -1.0
+var own_health: float = 100.0         ## for bodies without NPC data (thugs, officers)
 
 
 func setup(p_body: HumanoidBody) -> void:
@@ -32,7 +33,7 @@ func get_health() -> float:
 		return float((body as PlayerController).stats.health)
 	if body.get("npc") != null:
 		return float(body.npc.health)
-	return 100.0
+	return own_health
 
 
 func set_health(v: float) -> void:
@@ -41,6 +42,8 @@ func set_health(v: float) -> void:
 		(body as PlayerController).stats.health = v
 	elif body.get("npc") != null:
 		body.npc.health = v
+	else:
+		own_health = v
 
 
 func on_impact(info: ImpactData, part: String, dv: float) -> void:
@@ -52,6 +55,14 @@ func on_impact(info: ImpactData, part: String, dv: float) -> void:
 		return
 	if not parts.has(part):
 		part = "torso"
+	# body armour soaks up most of a hit to the torso / arms
+	if body is PlayerController and part != "head" and part != "legs":
+		var st: Dictionary = (body as PlayerController).stats
+		var armor := float(st.get("armor", 0.0))
+		if armor > 0.0:
+			var soak := minf(armor, dmg * 0.75)
+			st["armor"] = armor - soak
+			dmg -= soak
 	parts[part] = minf(100.0, float(parts[part]) + dmg)
 	# big hits (cars, explosions) hurt everywhere a little
 	if dmg > 25.0:
@@ -61,7 +72,9 @@ func on_impact(info: ImpactData, part: String, dv: float) -> void:
 	set_health(get_health() - dmg * (1.3 if part == "head" else (1.0 if part == "torso" else 0.6)))
 	# cuts: hard blows break the skin
 	var cut := 0.0
-	if info.source == ImpactData.Source.PUNCH:
+	if info.source == ImpactData.Source.BULLET:
+		cut = clampf(dmg * 0.035, 0.15, 1.4)
+	elif info.source == ImpactData.Source.PUNCH:
 		cut = 0.12 if (part == "head" and dmg > 7.0 and randf() < 0.35) else 0.0
 	else:
 		cut = clampf((dmg - 8.0) * 0.025, 0.0, 1.6)

@@ -88,6 +88,9 @@ func buy(id: String, p: Place) -> String:
 		return "%s is closed" % p.name
 	if not (id in ItemDB.catalog_for(p)):
 		return "Not sold here"
+	var kind := String(ItemDB.get_item(id).get("kind", ""))
+	if kind in ["weapon", "ammo", "armor"] and world and world.player:
+		return _buy_gear(id, kind, p)
 	if not can_add(id):
 		return "Your bag is full"
 	var price := ItemDB.price_at(id, p)
@@ -95,6 +98,29 @@ func buy(id: String, p: Place) -> String:
 		return "Not enough cash ($%d)" % price
 	totals.spent += price
 	add_item(id)
+	return ""
+
+
+## Weapons go to the arsenal, ammo to the matching gun, armour onto the body.
+func _buy_gear(id: String, kind: String, p: Place) -> String:
+	var pl: PlayerController = world.player
+	var price := ItemDB.price_at(id, p)
+	if kind == "weapon" and pl.arsenal.has(id):
+		return "You already have a %s" % ItemDB.item_name(id)
+	if kind == "ammo" and not pl.arsenal.add_ammo(id, 0):
+		return "You don't have a gun for that ammo"
+	if kind == "armor" and float(pl.stats.get("armor", 0.0)) >= 99.0:
+		return "You're already wearing full armour"
+	if not Game.spend_money(price, ItemDB.item_name(id)):
+		return "Not enough cash ($%d)" % price
+	totals.spent += price
+	match kind:
+		"weapon":
+			pl.arsenal.give(id)
+		"ammo":
+			pl.arsenal.add_ammo(id, int(WeaponDB.AMMO.get(id, 24)))
+		"armor":
+			pl.stats["armor"] = 100.0
 	return ""
 
 

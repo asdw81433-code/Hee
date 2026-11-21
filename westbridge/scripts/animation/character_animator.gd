@@ -15,7 +15,8 @@ const STATES := ["loco", "crouch", "jump", "fall", "land", "land_hard", "sit", "
 const FULL_ACTIONS := ["dodge_l", "dodge_r", "dodge_back", "kick", "shocked", "pick_up"]
 const UPPER_ACTIONS := ["punch_r", "punch_l", "wave", "talk", "talk2", "eat", "drink", "laugh", "angry",
 	"open_door", "point", "cheer", "flinch", "hit_front", "hit_back", "hit_left", "hit_right", "hit_head"]
-const HOLDS := ["none", "hold_block", "hold_phone", "hold_arms_crossed", "hold_pockets", "hold_carry", "hold_umbrella", "hold_work"]
+const HOLDS := ["none", "hold_block", "hold_phone", "hold_arms_crossed", "hold_pockets", "hold_carry", "hold_umbrella", "hold_work",
+	"hold_aim_pistol", "hold_aim_rifle", "hold_gun_low", "hold_rifle_low", "hold_bat", "hold_steer"]
 ## Non-looping states that return to locomotion when finished.
 const AUTO_RETURN := {"jump": "fall", "land": "loco", "land_hard": "loco", "stand_up": "loco", "sit_down": "sit",
 	"stumble": "loco", "stop_run": "loco", "getup_back": "loco", "getup_front": "loco"}

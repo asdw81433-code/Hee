@@ -101,6 +101,12 @@ static func _describe(it: Dictionary) -> String:
 			return "(wear it%s)" % (" - +%d bag slots" % int(it.capacity) if it.has("capacity") else "")
 		"tool":
 			return "(tool)"
+		"weapon":
+			return "(weapon - goes to your weapon wheel)"
+		"ammo":
+			return "(ammo)"
+		"armor":
+			return "(absorbs 75% of hits to the body)"
 		"misc":
 			return "(%s)" % it.desc if it.has("desc") else ""
 	return ""

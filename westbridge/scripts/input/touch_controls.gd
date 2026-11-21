@@ -9,7 +9,7 @@ extends Control
 signal pause_requested
 
 const DEFAULTS := {
-	"attack": {"pos": Vector2(0.905, 0.76), "r": 54.0, "label": "PUNCH", "kind": "tap"},
+	"attack": {"pos": Vector2(0.905, 0.76), "r": 54.0, "label": "PUNCH", "kind": "hold"},
 	"jump": {"pos": Vector2(0.80, 0.87), "r": 48.0, "label": "JUMP", "kind": "tap"},
 	"block": {"pos": Vector2(0.935, 0.55), "r": 44.0, "label": "BLOCK", "kind": "hold"},
 	"interact": {"pos": Vector2(0.785, 0.64), "r": 48.0, "label": "USE", "kind": "tap"},
@@ -17,6 +17,10 @@ const DEFAULTS := {
 	"crouch": {"pos": Vector2(0.675, 0.69), "r": 38.0, "label": "CROUCH", "kind": "tap"},
 	"vehicle": {"pos": Vector2(0.935, 0.36), "r": 40.0, "label": "CAR", "kind": "tap"},
 	"pause": {"pos": Vector2(0.965, 0.07), "r": 30.0, "label": "II", "kind": "tap"},
+	"camera_mode": {"pos": Vector2(0.905, 0.07), "r": 28.0, "label": "CAM", "kind": "tap"},
+	"weapon_wheel": {"pos": Vector2(0.845, 0.07), "r": 28.0, "label": "WPN", "kind": "tap"},
+	"phone": {"pos": Vector2(0.785, 0.07), "r": 28.0, "label": "PHONE", "kind": "tap"},
+	"reload": {"pos": Vector2(0.84, 0.47), "r": 30.0, "label": "RLD", "kind": "tap"},
 }
 
 var editing: bool = false
@@ -143,11 +147,19 @@ func _press_button(id: String, down: bool) -> void:
 			if down:
 				if id == "pause":
 					pause_requested.emit()
+				elif id == "phone":
+					var w := Game.current_world
+					if w and w.has_method("open_phone"):
+						w.open_phone()
 				else:
 					PlayerInput.press(id)
 		"hold":
 			if id == "block":
 				PlayerInput.touch_block = down
+			elif id == "attack":
+				PlayerInput.touch_attack = down
+				if down:
+					PlayerInput.press("attack")
 		"toggle":
 			if down and id == "sprint":
 				PlayerInput.touch_sprint = not PlayerInput.touch_sprint

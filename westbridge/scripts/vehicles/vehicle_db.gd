@@ -18,6 +18,8 @@ const LAND := {
 	"police": {"name": "Police Cruiser", "class": "car", "style": "sedan", "len": 4.9, "wid": 1.88, "hgt": 1.5, "mass": 1650.0, "power": 4400.0, "top": 64.0, "seats": 4, "paint": Color(0.12, 0.13, 0.16), "police": true, "price": 0},
 	"ambulance": {"name": "Ambulance", "class": "car", "style": "van", "len": 5.6, "wid": 2.05, "hgt": 2.5, "mass": 2600.0, "power": 4200.0, "top": 46.0, "seats": 2, "paint": Color(0.95, 0.95, 0.93), "price": 0},
 	"bus": {"name": "City Bus", "class": "car", "style": "bus", "len": 10.5, "wid": 2.5, "hgt": 3.0, "mass": 9000.0, "power": 11000.0, "top": 30.0, "seats": 1, "paint": Color(0.15, 0.45, 0.75), "price": 0},
+	"motorbike": {"name": "Rapide 600", "class": "bike", "style": "moto", "len": 2.1, "wid": 0.8, "hgt": 1.15, "mass": 260.0, "power": 1500.0, "top": 52.0, "seats": 2, "price": 7000},
+	"bicycle": {"name": "City Bicycle", "class": "bike", "style": "bicycle", "len": 1.75, "wid": 0.6, "hgt": 1.05, "mass": 95.0, "power": 260.0, "top": 9.5, "seats": 1, "price": 300},
 	"jeep": {"name": "Army Jeep", "class": "car", "style": "suv", "len": 4.2, "wid": 1.9, "hgt": 1.75, "mass": 1700.0, "power": 4200.0, "top": 40.0, "seats": 4, "paint": Color(0.33, 0.37, 0.24), "price": 0},
 }
 const WATER := {
@@ -54,7 +56,7 @@ static func paint_for(id: String, rng: RandomNumberGenerator) -> Color:
 
 ## Weighted pick of ordinary street cars (what you see parked / in traffic).
 static func random_street_car(rng: RandomNumberGenerator) -> String:
-	var table := [["compact", 26], ["sedan", 30], ["suv", 16], ["pickup", 12], ["van", 7], ["taxi", 6], ["sports", 3]]
+	var table := [["compact", 26], ["sedan", 30], ["suv", 16], ["pickup", 12], ["van", 7], ["taxi", 6], ["sports", 3], ["motorbike", 5], ["bicycle", 3]]
 	var total := 0
 	for t in table:
 		total += int(t[1])

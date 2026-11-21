@@ -16,6 +16,10 @@ var economy: Economy
 var vehicles: VehicleManager
 var traffic: Traffic
 var wanted: Wanted
+var minimap: Minimap
+var radio: Radio
+var missions: MissionManager
+var events: EventDirector
 ## Point the world streams around (the player; an aerial test camera's target).
 var stream_focus: Node3D
 var _stream_timer: float = 0.0
@@ -80,6 +84,15 @@ func _build() -> void:
 	wanted = Wanted.new()
 	add_child(wanted)
 	wanted.setup(self)
+	radio = Radio.new()
+	add_child(radio)
+	radio.setup(self)
+	missions = MissionManager.new()
+	add_child(missions)
+	missions.setup(self)
+	events = EventDirector.new()
+	add_child(events)
+	events.setup(self)
 	npcs = NPCManager.new()
 	npcs.name = "NPCs"
 	add_child(npcs)
@@ -110,6 +123,11 @@ func _build() -> void:
 	map_screen.world = self
 	hud.add_map_button(map_screen)
 	hud.add_bag_button(func() -> void: open_inventory())
+	var mm := Minimap.new()
+	mm.name = "Minimap"
+	mm.world = self
+	hud.root.add_child(mm)
+	minimap = mm
 	hud.root.add_child(map_screen)     # added last: covers the HUD while open
 	_fade = ColorRect.new()
 	_fade.color = Color(0, 0, 0, 0)
@@ -171,6 +189,9 @@ func _build() -> void:
 					Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 					Performance.get_monitor(Performance.OBJECT_COUNT), npcs.stats.embodied, npcs.stats.ticks_per_sec]))
+	if "fp" in OS.get_cmdline_user_args():
+		cam.first_person = true
+		cam._update_hider()
 	_economy_demos()
 	_vehicle_demos()
 	_action_demos()
@@ -191,6 +212,12 @@ func _build() -> void:
 func _process(delta: float) -> void:
 	if hud and wanted:
 		hud.set_wanted(wanted.stars, wanted.seen_now)
+	if hud and player and player.arsenal:
+		var ar := player.arsenal
+		var armed := ar.current != "fists" and player.vehicle == null
+		var cross := armed and ar.is_gun() and (ar.aiming or cam.first_person)
+		var spread := 6.0 + float(ar.def().get("spread", 1.0)) * (2.0 if ar.aiming else 5.0) + player.ground_speed * 2.0
+		hud.set_weapon(ar.ammo_text() if armed else "", cross, Time.get_ticks_msec() / 1000.0 - ar.last_hit_time < 0.15, spread)
 	if city == null or stream_focus == null or not is_instance_valid(stream_focus):
 		return
 	_stream_timer -= delta
@@ -215,6 +242,10 @@ func player_home() -> Place:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("map") and map_screen:
 		map_screen.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("phone"):
+		open_phone()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("inventory") and PlayerInput.enabled:
@@ -523,6 +554,54 @@ func _action_demos() -> void:
 				wanted.spawn_officer(player.global_position + Vector3(cos(a), 0, sin(a)) * 17.0)
 			cam.pitch = -24.0
 			cam.spring.spring_length = 12.0)
+	if "demo_guns" in args:
+		teleport_player(street)
+		get_tree().create_timer(2.5, true, true).timeout.connect(func() -> void:
+			player.arsenal.give("pistol")
+			player.arsenal.give("rifle")
+			# aim at the nearest parked car
+			var best: Node3D = null
+			for v in get_tree().get_nodes_in_group("vehicle"):
+				if best == null or (v as Node3D).global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position):
+					best = v
+			if best:
+				var to := best.global_position + Vector3(0, 1.0, 0) - (player.global_position + Vector3(0, 1.6, 0))
+				cam.yaw = atan2(-to.x, -to.z)
+				cam.pitch = rad_to_deg(asin(clampf(to.normalized().y, -1.0, 1.0)))
+			PlayerInput.touch_block = true
+			var t := Timer.new()
+			t.wait_time = 0.12
+			t.autostart = true
+			add_child(t)
+			var n := [0]
+			t.timeout.connect(func() -> void:
+				n[0] += 1
+				if n[0] < 22:
+					PlayerInput.press("attack")))
+	if "demo_mission" in args:
+		teleport_player(street)
+		get_tree().create_timer(2.0, true, true).timeout.connect(func() -> void:
+			missions.start("test_drive"))
+	if "demo_phone" in args:
+		teleport_player(street)
+		get_tree().create_timer(2.5, true, true).timeout.connect(func() -> void:
+			open_phone()
+			for c in hud.get_children():
+				if c is Phone:
+					(c as Phone)._contacts())
+	if "demo_wheel" in args:
+		teleport_player(street)
+		get_tree().create_timer(2.5, true, true).timeout.connect(func() -> void:
+			for id in ["bat", "pistol", "shotgun", "rifle"]:
+				player.arsenal.give(id)
+			open_weapon_wheel())
+	if "demo_bike" in args:
+		teleport_player(street)
+		get_tree().create_timer(2.0, true, true).timeout.connect(func() -> void:
+			var fwd: Vector3 = Basis(Vector3.UP, float(ks.yaw)) * Vector3(0, 0, -1)
+			var bk := vehicles.spawn({"key": "demo_bike", "vid": "motorbike", "pos": street + fwd * 3.0, "yaw": float(ks.yaw), "owner": "player", "node": null, "moved": true, "paint": Color(0.85, 0.15, 0.1)})
+			player.enter_vehicle(bk)
+			PlayerInput.demo_move = Vector2(0.0, -0.8))
 	if "demo_hit" in args:
 		teleport_player(street)
 		get_tree().create_timer(2.0, true, true).timeout.connect(func() -> void:
@@ -539,3 +618,24 @@ func _action_demos() -> void:
 			cam.pitch = -32.0
 			cam.yaw = float(ks.yaw) + PI * 0.5
 			cam.spring.spring_length = 11.0)
+
+
+func open_weapon_wheel() -> void:
+	for c in hud.get_children():
+		if c is WeaponWheel or c is PlaceMenu or c is InventoryUI or c is NPCDialog or c is WorkMinigame:
+			return
+	var w := WeaponWheel.new()
+	w.arsenal = player.arsenal
+	hud.add_child(w)
+
+
+func open_phone() -> void:
+	for c in hud.get_children():
+		if c is Phone:
+			c.queue_free()
+			return
+		if c is WeaponWheel or c is PlaceMenu or c is InventoryUI or c is NPCDialog or c is WorkMinigame:
+			return
+	var ph := Phone.new()
+	ph.world = self
+	hud.add_child(ph)

@@ -83,6 +83,11 @@ func _setup_input_map() -> void:
 	_add_action("inspect", [KEY_TAB])
 	_add_action("map", [KEY_M])
 	_add_action("inventory", [KEY_I])
+	_add_action("camera_mode", [KEY_V])
+	_add_action("aim", [], [MOUSE_BUTTON_RIGHT])
+	_add_action("reload", [KEY_R])
+	_add_action("weapon_wheel", [KEY_Q])
+	_add_action("phone", [KEY_UP])
 
 
 func _add_action(action: String, keys: Array, mouse_buttons: Array = []) -> void:

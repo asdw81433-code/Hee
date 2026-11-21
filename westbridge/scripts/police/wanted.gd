@@ -92,10 +92,14 @@ func _on_event(ev: Dictionary) -> void:
 	var on_cop := victim is PoliceOfficer
 	match t:
 		"assault":
+			var lvl := 2 if float(ev.get("severity", 0.5)) >= 1.0 else 1
 			if on_cop:
-				crime("assault_police", pos, 2, true)
+				crime("assault_police", pos, lvl + 1, true)
 			elif _police_near(pos, 40.0):
-				crime("assault", pos, 1, true)
+				crime("assault", pos, lvl, true)
+		"gunfire":
+			if _police_near(pos, 60.0):
+				crime("gunfire", pos, 2, true)
 		"vehicle_hit":
 			crime("vehicle_hit", pos, 2 if on_cop else 1, _police_near(pos, 50.0))
 		"carjacking":

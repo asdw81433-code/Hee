@@ -35,6 +35,8 @@ const STYLES := {
 static func build(id: String, paint: Color) -> Dictionary:
 	var d := VehicleDB.get_def(id)
 	match String(d.get("class", "car")):
+		"bike":
+			return _bike(id, d, paint)
 		"boat":
 			return _boat(id, d, paint)
 		"plane":
@@ -175,8 +177,17 @@ static func _car(id: String, d: Dictionary, paint: Color) -> Dictionary:
 				body.abox(Vector3(sx, sill + 0.3, bz), Vector3(0.8, 0.14, 0.45), Color(0.2, 0.3, 0.55))
 				body.abox(Vector3(sx, sill + 0.65, bz + 0.22), Vector3(0.8, 0.6, 0.1), Color(0.2, 0.3, 0.55))
 	var wheel_c := Vector3(seat_x, yb + 0.02, front_z - 0.42)
-	body.cylinder(wheel_c, Vector3(0, 0.45, -1).normalized(), 0.19, 0.19, 0.04, TRIM, 14, true)
-	body.cylinder(wheel_c + Vector3(0, -0.12, -0.2), Vector3(0, 0.45, -1).normalized(), 0.03, 0.03, 0.4, TRIM, 6, false)
+	var wax := Vector3(0, 0.45, -1).normalized()
+	body.cylinder(wheel_c + Vector3(0, -0.12, -0.2), wax, 0.03, 0.03, 0.4, TRIM, 6, false)
+	var sw := VMesh.new()
+	sw.cylinder(Vector3.ZERO, wax, 0.19, 0.19, 0.035, TRIM, 16, false)
+	sw.cylinder(Vector3.ZERO, wax, 0.165, 0.165, 0.036, TRIM, 16, false)
+	sw.cylinder(Vector3.ZERO, wax, 0.05, 0.05, 0.05, Color(0.2, 0.2, 0.22), 10, true)
+	var wu := wax.cross(Vector3.RIGHT).normalized()
+	for k in 3:
+		var a := PI * 0.5 + k * TAU / 3.0
+		var dirv := (Vector3.RIGHT * cos(a) + wu * sin(a)).normalized()
+		sw.box(Transform3D(Basis(dirv, wax.cross(dirv).normalized(), wax).orthonormalized(), dirv * 0.1), Vector3(0.2, 0.025, 0.02), TRIM)
 	# details: grille, plates, mirrors, door seams, handles
 	var zfront: float = -L * 0.5
 	var zrear: float = L * 0.5
@@ -193,7 +204,8 @@ static func _car(id: String, d: Dictionary, paint: Color) -> Dictionary:
 			if k < doors:
 				body.abox(Vector3(s * (W + 0.01), yb - 0.12, dz + 0.22 if k == 0 else dz + 0.2), Vector3(0.02, 0.03, 0.14), CHROME)
 	# special roofs
-	var extra := {}
+	var extra := {"steering": {"mesh": sw, "pos": wheel_c, "axis": wax}, "cluster": Vector3(seat_x, yb + 0.07, zws + 0.4),
+		"mirror": Vector3(0, yr - 0.14, zra + 0.3)}
 	if d.get("police", false) or id == "ambulance":
 		extra["lightbar"] = Vector3(0, yr + 0.08, lerpf(zra, zrb, 0.45))
 		if id == "police":
@@ -239,6 +251,56 @@ static func _pane(pname: String, pts: Array) -> Dictionary:
 	g.quad(pts[0], pts[1], pts[2], pts[3], Color(1, 1, 1), true)
 	var c: Vector3 = (pts[0] + pts[1] + pts[2] + pts[3]) * 0.25
 	return {"name": pname, "mesh": g, "center": c}
+
+
+# ------------------------------------------------------------------ bikes
+## Motorbike / bicycle. Physics uses two narrow wheel pairs (stable raycast vehicle);
+## visually they read as single wheels. Handlebars are the "steering" part.
+static func _bike(id: String, d: Dictionary, paint: Color) -> Dictionary:
+	var L: float = d.len
+	var moto: bool = d.style == "moto"
+	var r := 0.31 if moto else 0.34
+	var body := VMesh.new()
+	var metal := Color(0.55, 0.56, 0.58)
+	var zf := -L * 0.5 + r + 0.05
+	var zr := L * 0.5 - r - 0.05
+	var head := Vector3(0, r + 0.55 if moto else r + 0.48, zf + 0.16)
+	if moto:
+		# frame, tank, engine, seat, exhaust, fenders, headlight
+		body.cylinder((head + Vector3(0, r, zf)) * 0.5, (head - Vector3(0, r, zf)).normalized(), 0.025, 0.025, head.distance_to(Vector3(0, r, zf)), metal, 8, false)
+		body.box(Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(0, r + 0.5, -0.12)), Vector3(0.26, 0.2, 0.5), paint)
+		body.abox(Vector3(0, r + 0.18, 0.05), Vector3(0.24, 0.3, 0.42), Color(0.18, 0.18, 0.2))
+		body.box(Transform3D(Basis(Vector3.RIGHT, 0.08), Vector3(0, r + 0.5, 0.32)), Vector3(0.24, 0.08, 0.55), Color(0.08, 0.08, 0.09))
+		body.cylinder(Vector3(0.16, r + 0.05, 0.35), Vector3(0, 0.25, 1).normalized(), 0.045, 0.04, 0.7, metal, 8, true)
+		body.box(Transform3D(Basis(Vector3.RIGHT, 0.3), Vector3(0, r + 0.28, zr + 0.05)), Vector3(0.16, 0.04, 0.5), paint)
+		body.abox(Vector3(0, r + 0.32, zf), Vector3(0.12, 0.04, 0.4), paint)
+		body.abox(Vector3(0, r, (zf + zr) * 0.5 + 0.1), Vector3(0.05, 0.05, zr - zf - 0.3), metal)
+	else:
+		# diamond frame
+		var bb := Vector3(0, r, 0.0)
+		var seat := Vector3(0, r + 0.5, 0.12)
+		var rear := Vector3(0, r, zr)
+		for pair in [[bb, seat], [bb, head], [seat, head], [seat, rear], [bb, rear]]:
+			var a: Vector3 = pair[0]
+			var b: Vector3 = pair[1]
+			body.cylinder((a + b) * 0.5, (b - a).normalized(), 0.018, 0.018, a.distance_to(b), paint, 6, false)
+		body.cylinder((head + Vector3(0, r, zf)) * 0.5, (head - Vector3(0, r, zf)).normalized(), 0.016, 0.016, head.distance_to(Vector3(0, r, zf)), metal, 6, false)
+		body.abox(seat + Vector3(0, 0.04, 0), Vector3(0.14, 0.05, 0.24), Color(0.1, 0.1, 0.1))
+		body.cylinder(bb, Vector3.RIGHT, 0.07, 0.07, 0.03, metal, 10, true)
+	# handlebars (turn with the steering)
+	var bars := VMesh.new()
+	bars.cylinder(Vector3(0, 0.0, 0.0), Vector3.RIGHT, 0.014, 0.014, 0.62 if moto else 0.5, Color(0.1, 0.1, 0.1), 6, true)
+	bars.cylinder(Vector3(0, -0.12, -0.02), Vector3.UP, 0.02, 0.02, 0.24, metal, 6, false)
+	var wheels: Array = []
+	for z in [zf, zr]:
+		for s in [-1.0, 1.0]:
+			wheels.append({"pos": Vector3(s * 0.045, r, z), "radius": r, "width": 0.07 if moto else 0.035, "steer": z == zf, "drive": z == zr})
+	var lf: Array = [Vector3(0, r + 0.5, zf - 0.12)] if moto else []
+	var lr: Array = [Vector3(0, r + 0.45, zr + 0.25)] if moto else [Vector3(0, r + 0.42, zr + 0.05)]
+	var shapes: Array = [{"center": Vector3(0, r + 0.32, 0), "size": Vector3(0.36, 0.55, L * 0.9)}]
+	return {"body": body, "glass": [], "bumpers": [], "lights_front": lf if not lf.is_empty() else [Vector3(0, r + 0.4, zf)], "lights_rear": lr, "wheels": wheels,
+		"seat": Vector3(0, r + 0.62 if moto else r + 0.58, 0.22 if moto else 0.12), "exit": Vector3(-0.9, 0.0, 0.0), "shapes": shapes, "spinners": [],
+		"extra": {"steering": {"mesh": bars, "pos": head + Vector3(0, 0.06, 0), "axis": Vector3(0, 1, -0.25).normalized()}}, "height": d.hgt}
 
 
 # ------------------------------------------------------------------ boats
@@ -361,7 +423,7 @@ static func _plane(d: Dictionary, paint: Color) -> Dictionary:
 		{"center": Vector3(0, 1.8, tz), "size": Vector3(3.4, 0.15, 0.9)}]
 	return {"body": body, "glass": glass, "bumpers": [], "lights_front": [Vector3(-float(d.wid) * 0.5, 2.28, wz), Vector3(float(d.wid) * 0.5, 2.28, wz)], "lights_rear": [Vector3(0, 2.9, tz + 0.4)],
 		"wheels": [], "gear": gear, "seat": Vector3(-0.3, 1.25, -L * 0.5 + 0.4 * L), "exit": Vector3(-1.6, 0.0, -L * 0.1), "shapes": shapes,
-		"spinners": [{"name": "Prop", "mesh": prop, "pos": Vector3(0, 1.35, -L * 0.5 - 0.05), "axis": Vector3.FORWARD, "rpm": 2400.0}], "extra": {}, "height": 2.9}
+		"spinners": [{"name": "Prop", "mesh": prop, "pos": Vector3(0, 1.35, -L * 0.5 - 0.05), "axis": Vector3.FORWARD, "rpm": 2400.0}], "extra": {"cluster": Vector3(-0.3, 1.78, -L * 0.5 + 0.25 * L + 0.18)}, "height": 2.9}
 
 
 static func _heli(d: Dictionary, paint: Color) -> Dictionary:
@@ -414,7 +476,7 @@ static func _heli(d: Dictionary, paint: Color) -> Dictionary:
 	return {"body": body, "glass": glass, "bumpers": [], "lights_front": [Vector3(0, 0.7, -2.2)], "lights_rear": [Vector3(0, 2.9, 5.6)], "wheels": [],
 		"seat": Vector3(-0.38, 1.05, -0.8), "exit": Vector3(-1.8, 0.0, -0.6), "shapes": shapes,
 		"spinners": [{"name": "Rotor", "mesh": rotor, "pos": Vector3(0, 3.15, 0.0), "axis": Vector3.UP, "rpm": 380.0},
-			{"name": "TailRotor", "mesh": trot, "pos": Vector3(0.18, 2.05, 5.45), "axis": Vector3.RIGHT, "rpm": 1800.0}], "extra": {}, "height": 3.2}
+			{"name": "TailRotor", "mesh": trot, "pos": Vector3(0.18, 2.05, 5.45), "axis": Vector3.RIGHT, "rpm": 1800.0}], "extra": {"cluster": Vector3(-0.38, 1.5, -1.6)}, "height": 3.2}
 
 
 # ------------------------------------------------------------------ wheels

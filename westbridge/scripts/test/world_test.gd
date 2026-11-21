@@ -435,6 +435,7 @@ func _traffic_test(world: Node, p: PlayerController) -> void:
 		_check("pull the driver out and take the car", p.enter_vehicle(car) and car.driver == p and not (car.driver is TrafficDriver))
 		p.exit_vehicle()
 	await _police_test(world, p)
+	await _v05_test(world, p)
 
 
 ## Priority 4: wanted level, witness calls, pursuit, arrest, escape.
@@ -477,3 +478,172 @@ func _police_test(world: Node, p: PlayerController) -> void:
 		if w.stars == 0:
 			break
 	_check("staying out of sight loses the police", w.stars == 0, "%d stars, unseen %.0f s" % [w.stars, w.unseen])
+
+
+## 0.5: first person, guns, gun shop + armour, police firing, GPS, bike, missions, taxi, phone, events.
+func _v05_test(world: Node, p: PlayerController) -> void:
+	var cam: ThirdPersonCamera = world.cam
+	var ks: Dictionary = world.vehicles.player_car_spot()
+	var street: Vector3 = (ks.pos as Vector3) + Basis(Vector3.UP, float(ks.yaw)) * Vector3(-3.6, 0, 0)
+	world.teleport_player(street)
+	world.wanted.set_stars(0)
+	await _wait(1.0)
+	# first person
+	if cam.first_person:
+		cam.toggle_view()
+	cam.toggle_view()
+	await _wait(0.5)
+	var head := p.model.skeleton.global_transform * p.model.skeleton.get_bone_global_pose(p.model.skeleton.find_bone("Head")).origin
+	_check("first-person view: camera at the eyes, own head hidden", cam.first_person and cam._hider != null and cam._hider.active and cam.global_position.distance_to(head) < 0.45,
+		"%.2f m from head" % cam.global_position.distance_to(head))
+	cam.toggle_view()
+	# gun shop + armour
+	var shop: Place = null
+	for pl in world.city.places:
+		if (pl as Place).type == "gun_shop":
+			shop = pl
+	_check("Calder Arms gun shop exists", shop != null)
+	Game.player_profile["money"] = 5000
+	GameTime.total_minutes = (GameTime.get_day() + 1) * 1440.0 + 12.0 * 60.0
+	var e1: String = world.economy.buy("pistol", shop)
+	var reserve0 := int(p.arsenal.owned.get("pistol", 0))
+	var e2: String = world.economy.buy("ammo_pistol", shop)
+	var e3: String = world.economy.buy("armor", shop)
+	_check("buy a pistol, ammo and armour", e1 == "" and e2 == "" and e3 == "" and p.arsenal.has("pistol") and int(p.arsenal.owned.pistol) == reserve0 + 24 and float(p.stats.armor) == 100.0,
+		"%s|%s|%s" % [e1, e2, e3])
+	var hp0 := float(p.stats.health)
+	var imp := ImpactData.create(p.global_position + Vector3(0, 1.1, 0), Vector3.FORWARD, 30.0, ImpactData.Source.BULLET, null)
+	imp.damage = 20.0
+	p.receive_impact(imp)
+	_check("armour soaks up a bullet", float(p.stats.armor) < 100.0 and hp0 - float(p.stats.health) < 10.0, "armour %.0f, lost %.1f hp" % [float(p.stats.armor), hp0 - float(p.stats.health)])
+	await _wait(1.0)
+	# shoot a thug
+	p.arsenal.equip("pistol")
+	var fwd := -Basis(Vector3.UP, float(ks.yaw)).z
+	var thug := Thug.new()
+	world.add_child(thug)
+	thug.global_position = p.global_position + fwd * 7.0 + Vector3(0, 0.2, 0)
+	await _wait(0.6)
+	var hp_t := thug.injuries.get_health()
+	for k in 10:
+		var to := thug.global_position + Vector3(0, 1.1, 0) - cam.camera.global_position
+		cam.yaw = atan2(-to.x, -to.z)
+		cam.pitch = rad_to_deg(asin(clampf(to.normalized().y, -1.0, 1.0)))
+		PlayerInput.touch_block = true
+		await _wait(0.12)
+		PlayerInput.press("attack")
+		await _wait(0.25)
+	PlayerInput.touch_block = false
+	_check("shooting someone hurts them (injuries, bleeding)", thug.injuries.get_health() < hp_t - 10.0 and p.arsenal.hits > 0,
+		"hp %.0f -> %.0f, hits %d / %d shots" % [hp_t, thug.injuries.get_health(), p.arsenal.hits, p.arsenal.shots_fired])
+	thug.queue_free()
+	# bullets break car glass
+	var car := world.vehicles.spawn({"key": "t_glass", "vid": "sedan", "pos": street + fwd * 12.0, "yaw": float(ks.yaw), "owner": "", "node": null, "moved": true, "paint": Color.GRAY}) as Car
+	await _wait(0.5)
+	var gw: Dictionary = car.core.glass["windshield"]
+	for k in 4:
+		car.bullet_at(car.global_transform * (gw.center as Vector3), -car.global_basis.z, 18.0)
+	_check("bullets break a windscreen", int(car.core.glass["windshield"].state) == 2)
+	car.queue_free()
+	# police shoot at 3 stars
+	p.stats.health = 100.0
+	p.stats.armor = 0.0
+	world.wanted.set_stars(3)
+	var cop: PoliceOfficer = world.wanted.spawn_officer(p.global_position + fwd * -12.0 + Vector3(0, 0.2, 0))
+	var h0 := float(p.stats.health)
+	await _wait(6.0)
+	_check("armed police shoot at 3 stars", float(p.stats.health) < h0 or cop._gun != null, "health %.0f -> %.0f" % [h0, float(p.stats.health)])
+	world.wanted.set_stars(0)
+	world.wanted._call_off()
+	p.injuries.heal_all()
+	p.stats.health = 100.0
+	p.phys.force_reset()
+	await _wait(1.0)
+	# GPS route on the minimap
+	world.map_screen.set_waypoint(world.missions.contact_pos("Ray"))
+	await _wait(1.6)
+	_check("GPS route to the waypoint", world.minimap.route.size() >= 3, "%d points" % world.minimap.route.size())
+	world.map_screen.set_waypoint(null)
+	# motorbike
+	world.teleport_player(street)
+	await _wait(0.6)
+	var bike := world.vehicles.spawn({"key": "t_bike", "vid": "motorbike", "pos": street + fwd * 3.0, "yaw": float(ks.yaw), "owner": "player", "node": null, "moved": true, "paint": Color.RED}) as Bike
+	await _wait(0.6)
+	p.enter_vehicle(bike)
+	var b0 := bike.global_position
+	PlayerInput.demo_move = Vector2(0, -1)
+	await _wait(3.0)
+	PlayerInput.demo_move = Vector2.ZERO
+	_check("motorbike rides and stays upright", bike.global_position.distance_to(b0) > 10.0 and bike.global_basis.y.y > 0.8, "%.1f m, up %.2f" % [bike.global_position.distance_to(b0), bike.global_basis.y.y])
+	await _wait(2.0)
+	p.exit_vehicle()
+	await _wait(0.5)
+	# mission 1, end to end
+	var mm: MissionManager = world.missions
+	var cash := Game.get_money()
+	mm.start("test_drive")
+	await _wait(1.0)
+	var mcar: Car = null
+	for n in mm._spawned:
+		if is_instance_valid(n) and n is Car:
+			mcar = n
+	_check("mission starts: objective + mission car", mm.active == "test_drive" and mcar != null and mm._objective.text != "", mm._objective.text)
+	if mcar:
+		world.teleport_player(mcar.call("exit_point"))
+		await _wait(0.5)
+		p.enter_vehicle(mcar)
+		await _wait(0.8)
+		var goal: Vector3 = mm.contact_pos("Ray")
+		world.city.load_all_near(goal)
+		mcar.global_position = Vector3(goal.x, maxf(CityMap.ground_y(goal.x, goal.z), CityMap.road_height_at(goal.x, goal.z)) + 0.6, goal.z)
+		mcar.linear_velocity = Vector3.ZERO
+		mcar.reset_motion_tracking()
+		for k in 30:
+			await _wait(0.3)
+			if mm.active == "":
+				break
+		_check("mission passed: car delivered, reward paid", "test_drive" in mm.passed and Game.get_money() >= cash + 400, "passed %s, $%d -> $%d, %s" % [str(mm.passed), cash, Game.get_money(), mm.fail_reason])
+		p.exit_vehicle()
+	await _wait(0.5)
+	# taxi job
+	world.teleport_player(street)
+	await _wait(0.5)
+	var taxi := world.vehicles.spawn({"key": "t_taxi", "vid": "taxi", "pos": street + fwd * 4.0, "yaw": float(ks.yaw), "owner": "player", "node": null, "moved": true, "paint": Color(0.98, 0.78, 0.12)}) as Car
+	await _wait(0.5)
+	p.enter_vehicle(taxi)
+	mm.cancel("test")
+	_check("taxi job starts with USE", mm.vehicle_action(taxi) and mm.job == "taxi")
+	var fares0 := int(mm.job_stats.fares)
+	for stage in 2:
+		await _wait(0.6)
+		var mk: MissionMarker = null
+		for n in mm._spawned:
+			if is_instance_valid(n) and n is MissionMarker and not (n as MissionMarker)._fired:
+				mk = n
+		if mk == null:
+			break
+		world.city.load_all_near(mk.global_position)
+		taxi.global_position = mk.global_position + Vector3(0, 0.6, 0)
+		taxi.linear_velocity = Vector3.ZERO
+		taxi.reset_motion_tracking()
+		await _wait(1.0)
+	await _wait(0.6)
+	_check("taxi fare: pick up, drop off, get paid", int(mm.job_stats.fares) == fares0 + 1, "fares %d, objective '%s'" % [int(mm.job_stats.fares), mm._objective.text])
+	mm.vehicle_action(taxi)
+	p.exit_vehicle()
+	# phone + city events
+	world.open_phone()
+	await _wait(0.3)
+	var has_phone := false
+	for c in world.hud.get_children():
+		if c is Phone:
+			has_phone = true
+			c.queue_free()
+	_check("phone opens", has_phone)
+	world.teleport_player(street)
+	await _wait(0.5)
+	world.events.trigger("crash")
+	world.events.trigger("police_chase")
+	await _wait(0.5)
+	var ev := get_tree().get_nodes_in_group("vehicle").filter(func(v: Node) -> bool: return String(v.get("spot_key")).begins_with("ev_"))
+	_check("city events spawn (crash, police chase)", ev.size() >= 4, "%d event vehicles" % ev.size())

@@ -32,6 +32,7 @@ func _ready() -> void:
 	car.core.add_child(model)
 	model.transform = Transform3D(Basis(Vector3.UP, PI), (car.core.parts.seat as Vector3) - Vector3(0, 0.46, -0.05))
 	model.animator.set_state("sit")
+	model.animator.set_hold("hold_steer")
 
 
 func _pick_next() -> void:

@@ -189,7 +189,7 @@ func spawn_at(a: Vector2i, b: Vector2i, t: float, kind: String, vid: String = ""
 		vid = VehicleDB.random_street_car(rng) if rng.randf() > 0.06 else "bus"
 		if kind == "dirt" and vid in ["bus", "sports"]:
 			vid = "pickup"
-	var car := Car.new()
+	var car: Car = Bike.new() if VehicleDB.get_def(vid).get("class", "") == "bike" else Car.new()
 	car.setup(vid, VehicleDB.paint_for(vid, rng))
 	var p := lane_point(a, b, t, kind)
 	var dir: Vector3 = (nodes[b] as Vector3) - (nodes[a] as Vector3)

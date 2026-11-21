@@ -10,6 +10,8 @@ var _hold: float = 0.0              ## time in contact with a slow / downed play
 var _punch_cd: float = 0.0
 var _anger: float = 0.0             ## raised when hit -> they fight back
 var _leave_t: float = 0.0
+var _shoot_cd: float = 1.0
+var _gun: MeshInstance3D
 
 
 func _ready() -> void:
@@ -52,6 +54,20 @@ func _physics_process(delta: float) -> void:
 	var to := target - global_position
 	to.y = 0.0
 	var d := to.length()
+	# 3+ stars: armed response
+	if wanted.stars >= 3 and d > 4.0 and d < 35.0 and _sees(target):
+		_ensure_gun()
+		move_dir = Vector3.ZERO
+		desired_speed = 0.0
+		face_dir_override = to
+		model.animator.set_hold("hold_aim_pistol")
+		_shoot_cd -= delta
+		if _shoot_cd <= 0.0:
+			_shoot_cd = randf_range(0.6, 1.1)
+			_shoot(player, d)
+		super._physics_process(delta)
+		return
+	model.animator.set_hold("none")
 	move_dir = to.normalized() if d > 0.05 else Vector3.ZERO
 	desired_speed = run_speed if d > 3.0 else (walk_speed if d > 1.2 else 0.0)
 	face_dir_override = to
@@ -89,3 +105,48 @@ func receive_impact(info: ImpactData) -> void:
 		_anger = 1.0
 		if wanted:
 			wanted.crime("assault_police", global_position, 2, true)
+
+
+
+func _sees(p: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.5, 0), p + Vector3(0, 1.1, 0), 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _ensure_gun() -> void:
+	if _gun and is_instance_valid(_gun):
+		return
+	var at := BoneAttachment3D.new()
+	at.bone_name = "RightHand"
+	model.skeleton.add_child(at)
+	_gun = MeshInstance3D.new()
+	_gun.mesh = WeaponMesh.build("pistol").mesh
+	_gun.material_override = VehicleCore.mat("paint")
+	at.add_child(_gun)
+
+
+func _shoot(player: PlayerController, d: float) -> void:
+	var aim := player.global_position + Vector3(0, 1.2, 0)
+	if player.vehicle:
+		aim = player.vehicle.global_position + Vector3(0, 1.0, 0)
+	_gun.global_transform = Transform3D(Basis.looking_at((aim - _gun.global_position).normalized()), _gun.global_position)
+	var muzzle: Vector3 = _gun.global_transform * (WeaponMesh.build("pistol").muzzle as Vector3)
+	var pspeed := Vector2(player.velocity.x, player.velocity.z).length()
+	var chance := clampf(0.7 - d * 0.015 - pspeed * 0.05, 0.12, 0.7)
+	var hit := randf() < chance
+	var end := aim if hit else aim + Vector3(randf_range(-1.5, 1.5), randf_range(-0.5, 1.2), randf_range(-1.5, 1.5))
+	CombatFX.shot(self, muzzle, end, 1.0)
+	if not hit:
+		return
+	var dir := (aim - muzzle).normalized()
+	if player.vehicle and player.vehicle.has_method("bullet_at"):
+		player.vehicle.bullet_at(aim, dir, 9.0)
+		var core: VehicleCore = player.vehicle.get("core")
+		if core and core.broken_glass_count() > 0 and randf() < 0.35:
+			var imp2 := ImpactData.create(player.global_position + Vector3(0, 1.0, 0), dir, 40.0, ImpactData.Source.BULLET, self)
+			imp2.damage = 8.0
+			player.receive_impact(imp2)
+		return
+	var imp := ImpactData.create(aim, dir, 60.0, ImpactData.Source.BULLET, self)
+	imp.damage = 9.0
+	player.receive_impact(imp)

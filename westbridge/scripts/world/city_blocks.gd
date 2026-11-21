@@ -559,7 +559,7 @@ func _garage_yard() -> void:
 # ------------------------------------------------------------------ shops / downtown
 func _shops(variant: String) -> void:
 	_lot_ground(Color(0.58, 0.58, 0.56), K.CONCRETE)
-	var names: Array = ["Pixel Palace", "Spin Records", "Fresh Market", "Corner Pharmacy", "Golden Wok", "Iron Gym"] if variant == "shops" else ["Daily Grind Coffee", "Post Office", "Bella's Salon", "Thrift Corner", "Noodle Bar", "Lake Dr Clinic"]
+	var names: Array = ["Calder Arms", "Spin Records", "Fresh Market", "Corner Pharmacy", "Golden Wok", "Iron Gym"] if variant == "shops" else ["Daily Grind Coffee", "Post Office", "Bella's Salon", "Thrift Corner", "Noodle Bar", "Lake Dr Clinic"]
 	var types: Array = [["shop", "leisure"], ["shop", "leisure"], ["groceries", "food", "shop"], ["shop", "services"], ["food", "social"], ["sports", "leisure"]] if variant == "shops" else [["coffee", "food", "social"], ["services"], ["services", "shop"], ["shop"], ["food", "social", "nightlife"], ["services"]]
 	var k := 0
 	for side in [-1.0, 1.0]:
@@ -576,7 +576,7 @@ func _shops(variant: String) -> void:
 			tags.append("work")
 			var open := 7.0 if "coffee" in tags else (10.0 if "food" in tags else 9.0)
 			var close := 23.0 if "nightlife" in tags else (21.0 if "food" in tags else 19.0)
-			var ptype := "cafe" if "coffee" in tags else ("restaurant" if "food" in tags and not "groceries" in tags else ("gym" if "sports" in tags else "shop"))
+			var ptype := "gun_shop" if names[k] == "Calder Arms" else "cafe" if "coffee" in tags else ("restaurant" if "food" in tags and not "groceries" in tags else ("gym" if "sports" in tags else "shop"))
 			var p := cb.add_place(ptype, names[k], e, ring, {"tags": tags, "open": open, "close": close,
 				"jobs": [{"title": "Postal courier" if names[k] == "Post Office" else "Staff", "wage": 13 + k, "start": open, "end": minf(open + 8.0, close), "slots": 2}]})
 			if ptype in ["cafe", "restaurant"]:
