@@ -59,47 +59,66 @@ void fragment() {
 	float n1 = vnoise(world_pos.xz * 0.35 + world_pos.y * 0.2);
 	float n2 = vnoise(uv * 4.0);
 	bool top = world_nrm.y > 0.6;
+	// Pattern fade: 0 close up, 1 far away (prevents moire / shimmering "eye-burn" patterns)
+	float dist = length(world_pos - CAMERA_POSITION_WORLD);
+	float fade = smoothstep(18.0, 70.0, dist);
 
-	if (kind == 1) { // brick
+	if (kind == 1) { // brick (anti-aliased, fades out where bricks get smaller than a few pixels)
 		vec2 b = uv * vec2(4.0, 13.3);
 		b.x += step(1.0, mod(b.y, 2.0)) * 0.5;
 		vec2 f = fract(b);
-		float mortar = step(f.x, 0.06) + step(f.y, 0.1);
-		float var = hash12(floor(b)) * 0.18 - 0.09;
-		col = mix(base * (1.0 + var), vec3(0.72, 0.7, 0.66), clamp(mortar, 0.0, 1.0));
+		vec2 w = fwidth(b) * 1.5;
+		float mortar = max(1.0 - smoothstep(0.06 - w.x, 0.06 + w.x, f.x), 1.0 - smoothstep(0.1 - w.y, 0.1 + w.y, f.y));
+		float var = hash12(floor(b)) * 0.12 - 0.06;
+		vec3 brick = mix(base * (1.0 + var), mix(base, vec3(0.72, 0.7, 0.66), 0.35), mortar * 0.75);
+		col = mix(brick, mix(base, vec3(0.72, 0.7, 0.66), 0.1), fade);
 	} else if (kind == 2) { // wood siding
 		float plank = fract(uv.y * 5.0);
-		col = base * (0.92 + 0.08 * smoothstep(0.0, 0.15, plank)) * (0.95 + 0.1 * n2);
-		col *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.07, plank));
+		float wp = fwidth(uv.y * 5.0) * 1.5;
+		col = base * (0.94 + 0.06 * smoothstep(0.0, 0.15, plank)) * (0.96 + 0.06 * n2);
+		col *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.07 + wp, plank)) * (1.0 - fade);
 		rough = 0.8;
 	} else if (kind == 3) { // sidewalk tiles
 		vec2 f = fract(uv * 0.7);
-		float joint = step(f.x, 0.03) + step(f.y, 0.03);
-		col = base * (0.93 + 0.12 * n2) * (1.0 - 0.18 * clamp(joint, 0.0, 1.0));
+		vec2 w2 = fwidth(uv * 0.7) * 1.5;
+		float joint = max(1.0 - smoothstep(0.03 - w2.x, 0.03 + w2.x, f.x), 1.0 - smoothstep(0.03 - w2.y, 0.03 + w2.y, f.y));
+		col = base * (0.95 + 0.07 * n2) * (1.0 - 0.12 * joint * (1.0 - fade));
 		rough = mix(0.9, 0.35, wetness);
 		col *= 1.0 - 0.25 * wetness;
 	} else if (kind == 4) { // asphalt
-		float speck = step(0.82, hash12(floor(world_pos.xz * 22.0)));
-		col = base * (0.85 + 0.25 * n1) + speck * 0.05;
+		float speck = step(0.86, hash12(floor(world_pos.xz * 22.0))) * (1.0 - fade);
+		col = base * (0.9 + 0.14 * n1) + speck * 0.025;
 		rough = mix(0.92, 0.18, wetness);
 		col *= 1.0 - 0.35 * wetness;
 	} else if (kind == 5) { // grass
 		float n3 = vnoise(world_pos.xz * 1.7);
-		col = base * (0.78 + 0.35 * n1) * (0.9 + 0.2 * n3);
+		col = base * (0.84 + 0.24 * n1) * (0.94 + 0.12 * n3);
 		rough = 0.95;
-	} else if (kind == 6) { // window glass
-		float frame_x = fract(uv.x * 0.62);
-		float lit = step(0.45, fract(rnd * 7.31 + floor(uv.x * 0.62) * 0.37 + floor(uv.y * 0.33) * 0.71));
-		col = base * 0.6 + vec3(0.05, 0.07, 0.1);
-		rough = 0.12;
-		metal = 0.35;
-		emit = vec3(1.0, 0.82, 0.5) * lit * night_factor * 1.6;
-		col *= 1.0 - 0.6 * step(frame_x, 0.04);
+	} else if (kind == 6) { // window glass: real panes with frames, warm rooms at night
+		vec2 wc = vec2(uv.x * 0.62, uv.y * 0.33);
+		vec2 cell = floor(wc);
+		vec2 f = fract(wc);
+		vec2 ww = fwidth(wc) * 1.5;
+		float pane = smoothstep(0.05 - ww.x, 0.05 + ww.x, f.x) * smoothstep(0.95 + ww.x, 0.95 - ww.x, f.x)
+			* smoothstep(0.1 - ww.y, 0.1 + ww.y, f.y) * smoothstep(0.92 + ww.y, 0.92 - ww.y, f.y);
+		pane = mix(pane, 0.82, fade);
+		float hr = hash12(cell + vec2(rnd * 31.7, rnd * 17.3));
+		float lit = step(0.58, hr);
+		float room = 0.45 + 0.55 * hash12(cell * 1.7 + 4.3);
+		vec3 glass = mix(base * 0.45, vec3(0.32, 0.4, 0.5), 0.35) * (0.85 + 0.3 * f.y);
+		col = mix(base * 0.35, glass, pane);
+		rough = mix(0.6, 0.1, pane);
+		metal = 0.3 * pane;
+		vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.75, 0.85, 1.0), step(0.85, hash12(cell + 9.1)));
+		float e_near = lit * room * pane;
+		float e_far = 0.42 * 0.7;
+		emit = warm * mix(e_near, e_far, fade) * night_factor * 0.85;
 	} else if (kind == 7) { // roof shingles
 		vec2 r = uv * vec2(3.0, 6.0);
 		r.x += step(1.0, mod(r.y, 2.0)) * 0.5;
 		vec2 f = fract(r);
-		col = base * (0.9 + 0.15 * hash12(floor(r))) * (1.0 - 0.2 * step(f.y, 0.12));
+		float wr = fwidth(r.y) * 1.5;
+		col = base * (0.93 + 0.1 * hash12(floor(r)) * (1.0 - fade)) * (1.0 - 0.15 * (1.0 - smoothstep(0.12 - wr, 0.12 + wr, f.y)) * (1.0 - fade));
 		rough = 0.9;
 	} else if (kind == 8) { // emissive sign
 		emit = base * (0.6 + 1.6 * night_factor);

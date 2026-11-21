@@ -46,7 +46,7 @@ func _graphics() -> void:
 		Settings.set_value("fps_cap", 30 if i == 0 else 60)))
 	_content.add_child(UIKit.slider_row("Render scale", 0.5, 1.0, 0.05, float(Settings.get_value("render_scale")), func(v: float) -> void:
 		Settings.set_value("render_scale", v)))
-	_content.add_child(UIKit.slider_row("View distance", 120, 400, 10, float(Settings.get_value("view_distance")), func(v: float) -> void:
+	_content.add_child(UIKit.slider_row("View distance", 150, 600, 10, float(Settings.get_value("view_distance")), func(v: float) -> void:
 		Settings.set_value("view_distance", v)))
 	_content.add_child(UIKit.check_row("Shadows", bool(Settings.get_value("shadows")), func(on: bool) -> void:
 		Settings.set_value("shadows", on)))

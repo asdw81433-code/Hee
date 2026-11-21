@@ -8,8 +8,9 @@ const WEATHERS := ["clear", "cloudy", "rain", "heavy_rain", "fog"]
 const WEATHER_WEIGHTS := {"clear": 5.0, "cloudy": 3.0, "rain": 1.6, "heavy_rain": 0.6, "fog": 0.9}
 
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
 var sun: DirectionalLight3D
+var _view_dist: float = 320.0
 var rain: GPUParticles3D
 var weather: String = "clear"
 var _weather_blend: Dictionary = {"cloud": 0.0, "rain": 0.0, "fog": 0.0}
@@ -28,11 +29,12 @@ func _ready() -> void:
 	add_to_group("savable")
 	rng.randomize()
 	env = Environment.new()
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sun_angle_max = 30.0
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -42,10 +44,13 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_curve = 1.4
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_aerial_perspective = 0.55
+	env.fog_sky_affect = 0.35
+	env.fog_height = 10.0
+	env.fog_height_density = 0.006
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
+	env.glow_intensity = 0.32
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
@@ -100,9 +105,7 @@ func load_state(d: Dictionary) -> void:
 
 func _apply_settings() -> void:
 	sun.shadow_enabled = bool(Settings.get_value("shadows", true))
-	var vd := float(Settings.get_value("view_distance", 220.0))
-	env.fog_depth_begin = vd * 0.35
-	env.fog_depth_end = vd + 120.0
+	_view_dist = float(Settings.get_value("view_distance", 320.0))
 
 
 func _build_rain() -> void:
@@ -212,15 +215,18 @@ func _update_sky(delta: float, instant: bool) -> void:
 	sun.shadow_opacity = lerpf(1.0, 0.35, cloud)
 	var top := Color(0.32, 0.53, 0.82).lerp(Color(0.4, 0.42, 0.5), cloud).lerp(Color(0.03, 0.05, 0.1), night)
 	var hor := Color(0.72, 0.8, 0.88).lerp(Color(0.95, 0.65, 0.45), dusk).lerp(Color(0.62, 0.64, 0.68), cloud).lerp(Color(0.08, 0.1, 0.16), night)
-	sky_mat.sky_top_color = top
-	sky_mat.sky_horizon_color = hor
-	sky_mat.ground_horizon_color = hor.darkened(0.15)
-	sky_mat.ground_bottom_color = hor.darkened(0.5)
-	sky_mat.sun_angle_max = lerpf(30.0, 4.0, cloud)
+	sky_mat.set_shader_parameter("top_color", top)
+	sky_mat.set_shader_parameter("horizon_color", hor)
+	sky_mat.set_shader_parameter("ground_color", hor.darkened(0.45))
+	sky_mat.set_shader_parameter("cloud_cover", clampf(0.22 + cloud * 0.78, 0.0, 1.0))
+	sky_mat.set_shader_parameter("night", night)
+	sky_mat.set_shader_parameter("dusk", dusk)
 	env.ambient_light_energy = lerpf(lerpf(0.85, 0.35, night), 0.75, cloud * (1.0 - night))
 	env.background_energy_multiplier = lerpf(1.0, 0.5, night)
 	env.fog_light_color = hor.lerp(Color(0.7, 0.72, 0.75), foggy * (1.0 - night))
-	env.fog_density = lerpf(0.004, 0.035, foggy) + rainy * 0.008
+	# clear air reaches ~the view distance; fog / rain pull it in
+	var base_density := 1.1 / maxf(_view_dist * 2.2, 200.0)
+	env.fog_density = lerpf(base_density, 0.03, foggy) + rainy * 0.006
 	env.fog_light_energy = lerpf(1.0, 0.4, night)
 	# Wet streets dry slowly after rain.
 	if rainy > 0.2:

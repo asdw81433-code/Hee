@@ -20,8 +20,22 @@ var current_slot: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_fonts()
 	_setup_input_map()
 	_setup_screenshot_tool()
+
+
+## Thai text everywhere (NPC speech, dialogue): Noto Sans Thai (OFL) as a fallback
+## of the default font, for UI and Label3D alike.
+func _setup_fonts() -> void:
+	var thai: Font = load("res://assets/fonts/NotoSansThai-Regular.woff2")
+	if thai == null:
+		return
+	var v := FontVariation.new()
+	v.base_font = ThemeDB.fallback_font
+	v.fallbacks = [thai]
+	ThemeDB.fallback_font = v
+	UIKit.theme().default_font = v
 
 
 ## Testing aid: `-- shots=2,5.5 shotname=city` saves screenshots at those times

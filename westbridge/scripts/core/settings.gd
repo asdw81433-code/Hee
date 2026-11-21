@@ -10,7 +10,7 @@ var values: Dictionary = {
 	"graphics_quality": Quality.MEDIUM,
 	"fps_cap": 60,
 	"render_scale": 1.0,
-	"view_distance": 220.0,
+	"view_distance": 320.0,
 	"shadows": true,
 	"show_fps": true,
 	"blood": true,
@@ -56,17 +56,17 @@ func apply_quality_preset(q: int) -> void:
 	match q:
 		Quality.LOW:
 			values["render_scale"] = 0.7
-			values["view_distance"] = 150.0
+			values["view_distance"] = 200.0
 			values["shadows"] = false
 			values["fps_cap"] = 30
 		Quality.MEDIUM:
 			values["render_scale"] = 0.85
-			values["view_distance"] = 220.0
+			values["view_distance"] = 320.0
 			values["shadows"] = true
 			values["fps_cap"] = 60
 		Quality.HIGH:
 			values["render_scale"] = 1.0
-			values["view_distance"] = 320.0
+			values["view_distance"] = 480.0
 			values["shadows"] = true
 			values["fps_cap"] = 60
 	apply()
