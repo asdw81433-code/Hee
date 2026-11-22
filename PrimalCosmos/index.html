@@ -1,0 +1,2639 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#05070d">
+<title>Primal Cosmos</title>
+<style>
+/* ===================== สไตล์ UI (ปรับขนาดปุ่ม/สีบนมือถือได้ที่นี่) ===================== */
+:root{--ui:#0e1422;--ui2:#18223a;--line:#2c3c5e;--txt:#e8eefc;--acc:#ffcc4d;--good:#5bd16a;--bad:#ff5a5a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05070d;color:var(--txt);
+  font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Thai",Tahoma,sans-serif;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
+.hidden{display:none!important}
+/* ---------- HUD หลัก (กระชับ ไม่บังฉาก) ---------- */
+#hud{position:fixed;left:calc(6px + env(safe-area-inset-left));top:calc(6px + env(safe-area-inset-top));width:min(46vw,235px);
+  pointer-events:none;font-size:11px;line-height:1.3;text-shadow:1px 1px 0 #000,0 0 3px #000;z-index:5}
+.bar{display:flex;align-items:center;gap:4px;margin-bottom:3px}
+.bar span{width:16px;text-align:center;font-size:12px}
+.bg{flex:1;height:9px;background:#000a;border:1px solid #000;box-shadow:inset 0 0 0 1px #ffffff22;position:relative}
+.fill{height:100%;width:50%}
+#hpb{background:linear-gradient(#ff7676,#d22)} #fdb{background:linear-gradient(#ffd36b,#d98a00)}
+#hudStage{color:var(--acc);font-weight:700}
+#hudRes{display:flex;flex-wrap:wrap;gap:1px 7px;margin-top:2px}
+#hudWarn{color:#ff8a8a;font-weight:700}
+/* ---------- ปุ่มเปิดหน้าต่างจัดการ (มุมขวาบน) ---------- */
+#menu{position:fixed;right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;
+  justify-content:flex-end;gap:4px;max-width:min(50vw,400px);z-index:6}
+.mb{width:40px;height:40px;border:2px solid #000;background:var(--ui2);box-shadow:inset 0 -3px 0 #0006,inset 0 2px 0 #ffffff22;
+  font-size:19px;padding:0;border-radius:6px}
+.mb:active{transform:translateY(1px)}
+#zoomBtns{position:fixed;right:calc(6px + env(safe-area-inset-right));top:calc(98px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px;z-index:6}
+#zoomBtns .mb{width:34px;height:34px;font-size:16px}
+/* ---------- ปุ่มแอ็กชันฝั่งขวาล่าง (ขนาดนิ้วโป้ง) ---------- */
+#actions{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:196px;height:172px;z-index:6;pointer-events:none}
+#actions button{pointer-events:auto;position:absolute;border-radius:50%;border:3px solid #000;background:radial-gradient(circle at 35% 30%,#3a4d7a,#1a2440);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:21px;padding:0;box-shadow:0 3px 0 #000a;line-height:1.05}
+#actions small{font-size:9px;max-width:60px;overflow:hidden;white-space:nowrap}
+#btnA{width:86px;height:86px;right:0;bottom:0;font-size:30px!important;background:radial-gradient(circle at 35% 30%,#c4503f,#6a1a14)!important}
+#btnB{width:64px;height:64px;right:94px;bottom:2px}
+#btnEat{width:52px;height:52px;right:4px;bottom:98px}
+#btnBuild{width:52px;height:52px;right:70px;bottom:80px}
+#btnWarp{width:52px;height:52px;right:136px;bottom:78px}
+.pressed{filter:brightness(1.5);transform:scale(.94)}
+/* ---------- จอยสติ๊กซ้าย ---------- */
+#joy{position:fixed;width:124px;height:124px;border-radius:50%;background:#ffffff12;border:2px solid #ffffff30;
+  left:calc(22px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));pointer-events:none;z-index:4}
+#joyKnob{position:absolute;left:36px;top:36px;width:52px;height:52px;border-radius:50%;background:#ffffff40;border:2px solid #fff9}
+/* ---------- ข้อความแจ้งเตือน ---------- */
+#toasts{position:fixed;left:50%;transform:translateX(-50%);top:calc(104px + env(safe-area-inset-top));width:min(76vw,420px);pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;gap:3px;z-index:7}
+.toast{background:#000c;border:1px solid #fff3;padding:4px 9px;font-size:12px;border-radius:4px;text-align:center;animation:tin .25s}
+.toast.good{border-color:#5bd16a;color:#c8ffd0}.toast.bad{border-color:#ff5a5a;color:#ffd0d0}.toast.big{border-color:var(--acc);color:var(--acc);font-weight:700;font-size:14px}
+@media (max-height:520px){#toasts{top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:min(44vw,380px)}.toast{font-size:11px;padding:3px 7px}}
+@keyframes tin{from{transform:translateY(-6px);opacity:0}to{transform:none;opacity:1}}
+/* ---------- หน้าต่างแท็บ (พับเปิด-ปิด) ---------- */
+#panel{position:fixed;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));
+  bottom:max(8px,env(safe-area-inset-bottom));max-width:780px;margin:0 auto;background:#0b1120f4;border:3px solid #000;box-shadow:0 0 0 2px var(--line);
+  display:flex;flex-direction:column;border-radius:8px;z-index:20}
+#tabs{display:flex;overflow-x:auto;gap:2px;padding:6px 46px 0 6px;touch-action:pan-x;flex:none;scrollbar-width:none}
+.tab{flex:none;padding:7px 9px;background:var(--ui2);border:2px solid #000;border-bottom:none;border-radius:6px 6px 0 0;font-size:12px}
+.tab.on{background:#2b3d66;color:var(--acc)}
+#pclose{position:absolute;right:6px;top:5px;width:36px;height:34px;border:2px solid #000;background:#7a2626;border-radius:6px;font-size:16px}
+#pbody{flex:1;overflow-y:auto;padding:10px;touch-action:pan-y;font-size:13px;border-top:2px solid #000;-webkit-overflow-scrolling:touch}
+.card{background:var(--ui);border:2px solid #000;box-shadow:inset 0 0 0 1px #ffffff12;border-radius:6px;padding:8px;margin-bottom:8px}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sp{flex:1}
+.btn{background:#2a3b63;border:2px solid #000;border-radius:5px;padding:6px 9px;font-size:12px;box-shadow:inset 0 -2px 0 #0005;color:#fff}
+.btn:disabled{opacity:.38}
+.btn.g{background:#2f6b3a}.btn.r{background:#7a2626}.btn.y{background:#7a6a1f}.btn.s{padding:3px 7px;font-size:11px}
+.ico{width:20px;height:20px;image-rendering:pixelated;vertical-align:middle}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:6px}
+.muted{opacity:.68;font-size:11px}
+.good{color:var(--good)}.bad{color:var(--bad)}.acc{color:var(--acc)}
+.pbar{height:7px;background:#000;border:1px solid #000;margin:3px 0}.pbar i{display:block;height:100%}
+h3{margin:2px 0 6px;font-size:14px;color:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:3px 4px;border-bottom:1px solid #ffffff14;text-align:left}
+#mapc{width:100%;height:300px;background:#02030a;border:2px solid #000;border-radius:6px;display:block;touch-action:none}
+.log{font-size:11px;max-height:180px;overflow:auto;touch-action:pan-y}
+/* ---------- หน้าจอเริ่ม / Game Over ---------- */
+.screen{position:fixed;inset:0;z-index:50;background:radial-gradient(#13203d,#04060c);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;text-align:center;padding:20px;gap:10px;overflow:auto}
+.screen h1{font-size:clamp(24px,7vw,46px);margin:0;color:var(--acc);text-shadow:3px 3px 0 #000;letter-spacing:2px}
+.screen .btn{font-size:16px;padding:10px 22px}
+.screen p{max-width:560px;font-size:13px;opacity:.85;margin:4px 0}
+#titleArt{image-rendering:pixelated;width:min(80vw,420px);height:auto}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="bar"><span id="hpIco">❤️</span><div class="bg"><div id="hpb" class="fill"></div></div></div>
+  <div class="bar"><span id="fdIco">🍖</span><div class="bg"><div id="fdb" class="fill"></div></div></div>
+  <div id="hudStage"></div>
+  <div id="hudLoc"></div>
+  <div id="hudWarn"></div>
+  <div id="hudRes"></div>
+</div>
+<div id="menu">
+  <button class="mb" data-tab="evo" title="วิวัฒนาการ">🧬</button>
+  <button class="mb" data-tab="tech" title="ค้นพบ/เทคโนโลยี">🔬</button>
+  <button class="mb" data-tab="build" title="สร้าง">🏗️</button>
+  <button class="mb" data-tab="colony" title="อาณานิคม">🏘️</button>
+  <button class="mb" data-tab="map" title="แผนที่จักรวาล">🌌</button>
+  <button class="mb" data-tab="trade" title="ค้าขาย">💱</button>
+  <button class="mb" data-tab="war" title="การทูต/สงคราม">⚔️</button>
+  <button class="mb" data-tab="inv" title="กระเป๋า/โลก">🎒</button>
+</div>
+<div id="zoomBtns"><button class="mb" id="zin">＋</button><button class="mb" id="zout">－</button></div>
+<div id="actions">
+  <button id="btnA">✊<small id="aLabel">ตี/เก็บ</small></button>
+  <button id="btnB">🤝<small id="bLabel">โต้ตอบ</small></button>
+  <button id="btnEat">🍖<small>กิน</small></button>
+  <button id="btnBuild">🔨<small>สร้าง</small></button>
+  <button id="btnWarp" class="hidden">🌀<small>วาร์ป</small></button>
+</div>
+<div id="joy"><div id="joyKnob"></div></div>
+<div id="toasts"></div>
+
+<div id="panel" class="hidden"><div id="tabs"></div><button id="pclose">✕</button><div id="pbody"></div></div>
+
+<div id="title" class="screen">
+  <canvas id="titleArt" width="140" height="40"></canvas>
+  <h1>PRIMAL ➜ COSMOS</h1>
+  <div class="acc" style="font-weight:700">จากลิงป่า สู่จักรวาลนับล้านดวง</div>
+  <p>เริ่มจาก “ลิงที่ยังไม่ฉลาด” บนโลก — ลองผิดลองถูก หาอาหาร เรียนรู้ วิวัฒนาการ ค้นพบเทคโนโลยี ปล่อยยานสู่อวกาศ
+    ตั้งอาณานิคม ค้าขาย และทำสงคราม บนเส้นเวลาเดียวที่ไม่มีด่าน ทุกการกระทำมีผลระยะยาว</p>
+  <p class="muted">มือถือ: จอยสติ๊กซ้าย • ✊ ตี/เก็บ • 🤝 โต้ตอบ • 🍖 กิน • ปุ่มมุมขวาบนเปิดหน้าต่างจัดการ<br>
+    คีย์บอร์ด: WASD/ลูกศร เดิน • J/Space ตี • E โต้ตอบ • F กิน • B สร้าง • 1-8 แท็บ • +/- ซูม • Esc ปิด</p>
+  <div class="row" style="justify-content:center">
+    <button class="btn g" id="btnNew">🐒 เริ่มเกมใหม่</button>
+    <button class="btn" id="btnCont">▶ เล่นต่อ</button>
+  </div>
+</div>
+
+<div id="over" class="screen hidden">
+  <h1 style="color:#ff6a6a">GAME OVER</h1>
+  <div id="overText"></div>
+  <button class="btn g" id="btnRestart">🔄 เริ่มเล่นใหม่</button>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================================
+   PRIMAL ➜ COSMOS — เกมแซนด์บ็อกซ์ไร้เฟส จากลิงสู่จักรวาล (ไฟล์เดียว HTML5 + Canvas + Vanilla JS)
+   โครงสร้างโมดูล:
+     1) Config, Constants & Pixel Art Sprites
+     2) Procedural Universe, Star/Planet Generator & State Impact
+     3) Evolution, Survival, Spaceflight & Colony Management
+     4) Trade, Diplomacy & Warfare Engine
+     5) Input, Mobile Touch Controls & Tabbed UI
+     6) Game Loop & Canvas Renderer
+   ===================================================================================== */
+
+/* =====================================================================================
+   1) CONFIG, CONSTANTS & PIXEL ART SPRITES
+   ===================================================================================== */
+const CFG = {
+  TILE: 16,              // ขนาดไทล์ในหน่วยโลก (สไปรต์ 16x16 + ขอบดำ → แสดง ~32px ที่ซูม 2)
+  CHUNK: 16,             // ขนาดชังก์ (ไทล์) สำหรับสร้างพื้นผิวดาวแบบไม่สิ้นสุด
+  GROUND_ZOOMS: [1, 1.5, 2, 2.5, 3],          // ระดับซูมบนพื้นดิน (ใช้ค่าที่ทำให้ไทล์เป็นจำนวนเต็มพิกเซล)
+  SPACE_ZOOMS: [0.12, 0.25, 0.45, 0.75, 1.1, 1.6],
+  SECTOR: 900,           // ขนาดเซกเตอร์อวกาศ (1 เซกเตอร์มีดาวฤกษ์ได้สูงสุด 1 ดวง)
+  GALAXY_R: 1500,        // รัศมีกาแล็กซีในหน่วยเซกเตอร์ → (3001²)≈9 ล้านเซกเตอร์ ≈ 4 ล้านดาวฤกษ์ ≈ 12 ล้านดาวเคราะห์
+  STAR_CHANCE: 0.45,     // โอกาสที่เซกเตอร์หนึ่งจะมีดาวฤกษ์
+  DAY_LEN: 300,          // ความยาววันหนึ่ง (วินาที)
+  // ---- จุดปรับสมดุลการเอาชีวิตรอด ----
+  FOOD_DRAIN: 0.36,      // ความหิวลดต่อวินาที
+  STARVE_DMG: 2.2,       // HP ลดต่อวินาทีเมื่ออดอาหาร
+  HP_REGEN: 0.6,         // ฟื้น HP ต่อวินาทีเมื่ออิ่ม
+  IQ_PER_EP: 40,         // ความฉลาดสะสมเท่าไรได้ 1 แต้มวิวัฒนาการ
+  // ---- จุดปรับสมดุลผลกระทบลูกโซ่ระยะยาว (Butterfly Effects) ----
+  HUNT_IMPACT: 0.035,    // ล่าสัตว์ 1 ตัว ลดประชากรสายพันธุ์นั้นบนดาวนั้น
+  FAUNA_REGEN: 0.0026,   // อัตราฟื้นตัวแบบ logistic ของสัตว์ป่า
+  EXTINCT_AT: 0.06,      // ต่ำกว่านี้ = สูญพันธุ์ถาวร
+  FLORA_CUT: 0.0022,     // ตัดต้นไม้ 1 ต้น ลดความสมบูรณ์ของป่า
+  FLORA_REGEN: 0.0007,
+  REGROW: {tree:180, pine:200, cactus:220, shroom:150, bush:80, grass:40}, // วินาทีที่ต้นไม้/พุ่มไม้งอกใหม่
+  AUTOSAVE: 20,
+  SAVE_KEY: 'primalCosmosSave_v1',
+};
+const TAU = Math.PI * 2;
+const T = CFG.TILE;
+
+/* ---------- ทรัพยากร (ชื่อไทย + มูลค่าพื้นฐานสำหรับการค้า) ---------- */
+const RES = ['wood','stone','fiber','food','hide','ore','metal','crystal','fuel','chip'];
+const RES_INFO = {
+  wood:{n:'ไม้',v:2}, stone:{n:'หิน',v:2}, fiber:{n:'เส้นใย',v:2}, food:{n:'อาหาร',v:3}, hide:{n:'หนังสัตว์',v:5},
+  ore:{n:'แร่',v:6}, metal:{n:'โลหะ',v:14}, crystal:{n:'คริสตัล',v:30}, fuel:{n:'เชื้อเพลิง',v:12}, chip:{n:'ชิป',v:45},
+};
+
+/* ---------- พาเลตสีหลัก (แก้สีพิกเซลทั้งเกมได้ที่นี่) ----------
+   ตัวอักษร 1 ตัว = 1 สี ใช้ในตารางพิกเซลด้านล่าง  '.' = โปร่งใส
+   ขอบดำถูกสร้างอัตโนมัติรอบรูปทุกตัว (ดู buildSprite) */
+const PAL = {
+  k:'#141418', b:'#7b4a26', B:'#5a3318', f:'#d8a46a', F:'#b8844e',
+  s:'#f0c38e', S:'#cf9660', h:'#3a2414', e:'#141418',
+  w:'#eef2f6', W:'#aab4c0', v:'#3fb6ff', V:'#1a6fb0',
+  c:'#3c7dd9', C:'#285aa5', p:'#4a3b2c', o:'#2a2a2a',
+  t:'#9c6b3c', T:'#6e4524', g:'#58b84c', G:'#2f7d32', d:'#1b5e20',
+  y:'#ffd54f', Y:'#f9a825', r:'#e53935', R:'#a31515',
+  l:'#a2a8ac', L:'#6a7075', n:'#8d6e63', N:'#5d4037',
+  u:'#7fe3f0', U:'#2aa8c0', m:'#b05ad0', M:'#6a2a8a',
+  O:'#ff8f1f', a:'#ffffff', q:'#c4c8cc', Q:'#7c8490', x:'#3a3a40',
+  z:'#d6b46a', Z:'#a88a48',
+};
+
+/* ---------- ตารางพิกเซลสไปรต์ (16 คอลัมน์ ต่อแถว) ----------
+   แก้ลายเส้นตัวละคร/สิ่งมีชีวิต/สิ่งก่อสร้างได้โดยตรงที่นี่ เพิ่มตัวใหม่ได้ด้วยการเพิ่ม key ใหม่
+   สิ่งมีชีวิตหันหน้าไปทางซ้ายเป็นค่าเริ่มต้น (ระบบจะพลิกเมื่อเดินไปทางขวา) */
+const SPR = {
+  // ===== ผู้เล่น: ขั้นวิวัฒนาการ =====
+  ape: [
+    '................',
+    '.....bbbbb......',
+    '....bbbbbbb.....',
+    '....bbfffbb.....',
+    '....bfkffkf.....',
+    '....bbffffb.....',
+    '.....bfFFf......',
+    '...bbbbbbbbb....',
+    '..bbbbbbbbbbb...',
+    '..bbbBbbbbBbb...',
+    '..ff.bbbbbb.ff..',
+    '.....bbbbbb.....',
+    '.....bbb.bbb....',
+    '....bbb...bbb...',
+    '....fff...fff...',
+  ],
+  hominid: [
+    '................',
+    '.....bbbbbb.....',
+    '....bbbbbbbb....',
+    '....bffffffb....',
+    '....fkkffkkf....',
+    '....ffeffeff....',
+    '....ffffffff....',
+    '.....fFFFFf.....',
+    '....bbbbbbbb....',
+    '...fbbbbbbbbf...',
+    '...f.bbbbbb.f...',
+    '...f.tttttt.f...',
+    '.....ff..ff.....',
+    '.....ff..ff.....',
+    '....fff..fff....',
+  ],
+  human: [   // ผม คิ้ว ไม่มีเครา เสื้อผ้าเรียบง่าย
+    '.....hhhhhh.....',
+    '....hhhhhhhh....',
+    '....hssssssh....',
+    '....skksskks....',
+    '....ssessess....',
+    '....ssssssss....',
+    '.....ssSSss.....',
+    '......ssss......',
+    '....cccccccc....',
+    '...sccccccccs...',
+    '...sccccccccs...',
+    '...s.pppppp.s...',
+    '.....pp..pp.....',
+    '.....pp..pp.....',
+    '....ooo..ooo....',
+  ],
+  astro: [
+    '.....wwwwww.....',
+    '....wwwwwwww....',
+    '....wvvvvvvw....',
+    '....wvVvvvvw....',
+    '....wvvvvvvw....',
+    '....wwwwwwww....',
+    '.....WwwwwW.....',
+    '....wwwwwwww....',
+    '...wwwrwwrwww...',
+    '...wwwwwwwwww...',
+    '...w.wwwwww.w...',
+    '.....WWWWWW.....',
+    '.....ww..ww.....',
+    '.....ww..ww.....',
+    '....WWW..WWW....',
+  ],
+  alien: [   // มนุษย์ต่างดาว (นักรบเผ่า) — สีถูกย้อมตามดาว
+    '......mmmm......',
+    '.....mmmmmm.....',
+    '....mmymmymm....',
+    '....mmmmmmmm....',
+    '.....mmMMmm.....',
+    '......mmmm......',
+    '....uuuuuuuu....',
+    '...m.uuuuuu.m...',
+    '...m.uuuuuu.m...',
+    '..m..uuuuuu..m..',
+    '.....mm..mm.....',
+    '.....mm..mm.....',
+    '....mm....mm....',
+    '....M......M....',
+  ],
+  // ===== สัตว์บนโลก =====
+  deer: [
+    '................',
+    '.N.N............',
+    '..NN............',
+    '.tttt...........',
+    'tktttT..........',
+    '.tttt...........',
+    '..tt............',
+    '..tttttttttt....',
+    '..ttttttttttt...',
+    '...tzzzzzzttt.t.',
+    '...tttttttttt...',
+    '...tT.tT..tT.T..',
+    '...t..t...t..t..',
+    '...N..N...N..N..',
+  ],
+  boar: [
+    '......NNNNNN....',
+    '....NNNNNNNNNN..',
+    '..NkNNNNNNNNNNN.',
+    'nnNNNNNNNNNNNNN.',
+    '..aNNNNNNNNNNN..',
+    '....NNNNNNNNNN..',
+    '....N.N....N.N..',
+    '....N.N....N.N..',
+    '....k.k....k.k..',
+  ],
+  wolf: [
+    '..L.L...........',
+    '..LLL...........',
+    '.LkLL...........',
+    'LLLLL.......L...',
+    '..LLLLLLLLLLLL..',
+    '...LLLLLLLLLL...',
+    '...LqqqqqqqLL...',
+    '...LLLLLLLLLL...',
+    '...L.L....L.L...',
+    '...L.L....L.L...',
+    '...k.k....k.k...',
+  ],
+  // ===== สิ่งมีชีวิตต่างดาว (ย้อมสีต่อดาว) =====
+  grazer: [
+    '..uu............',
+    '.uuuu..uuuuu....',
+    'ukuuuuuuuuuuu...',
+    '.uuuuuuuuuuuuu..',
+    '...uuUUUUUuuu...',
+    '...uuuuuuuuuu...',
+    '....U..U..U..U..',
+    '....U..U..U..U..',
+    '....k..k..k..k..',
+  ],
+  blob: [
+    '......mmmm......',
+    '....mmmmmmmm....',
+    '...mmammmmmmm...',
+    '..mmkmmmmkmmmm..',
+    '..mmmmmmmmmmmm..',
+    '..mmmmMMMMmmmm..',
+    '..MMMMMMMMMMMM..',
+    '...MMMMMMMMMM...',
+  ],
+  crawler: [
+    '.....rrrrrr.....',
+    '...rrrrrrrrrr...',
+    '..rrkrrrrrrkrr..',
+    '.rrrrrrrrrrrrrr.',
+    'r.rrRRRRRRRRrr.r',
+    'r..rRRRRRRRRr..r',
+    '.r.r.r....r.r.r.',
+    '.r.r..r..r..r.r.',
+    'r..r...rr...r..r',
+  ],
+  beast: [
+    '.....yy....yy...',
+    '.....LLLLLLLL...',
+    '...LLLLLLLLLLLL.',
+    '..LLkLLLLLLLLLLL',
+    '.LLLLLLLLLLLLLLL',
+    'yLLLLLLLLLLLLLLL',
+    '.LLqqqqLLLLLLLLL',
+    '..LLLLLLLLLLLLLL',
+    '...LLLLLLLLLLLL.',
+    '...LLL.LLL.LLL..',
+    '...LLL.LLL.LLL..',
+    '...LL...L...LL..',
+    '...kk...k...kk..',
+  ],
+  // ===== พืช / ทรัพยากรบนพื้น =====
+  tree: [
+    '.....gggg.......',
+    '...ggggggGg.....',
+    '..gggggggggGg...',
+    '.ggGgggggggggg..',
+    '.gggggggGgggggG.',
+    '.ggggggggggggGG.',
+    '..gGggggggggGG..',
+    '...GGggggGGGG...',
+    '.....GGGGGG.....',
+    '.......tT.......',
+    '.......tT.......',
+    '.......tT.......',
+    '......ttTT......',
+    '.....tt..TT.....',
+  ],
+  pine: [
+    '.......d........',
+    '......dGd.......',
+    '.....dGGGd......',
+    '....dGGGGGd.....',
+    '.....dGGGd......',
+    '....dGGGGGd.....',
+    '...dGGGGGGGd....',
+    '....dGGGGGd.....',
+    '...dGGGGGGGd....',
+    '..dGGGGGGGGGd...',
+    '.dGGGGGGGGGGGd..',
+    '.......tT.......',
+    '.......tT.......',
+    '......tTTt......',
+  ],
+  cactus: [
+    '.......gg.......',
+    '......gggG......',
+    '......gggG......',
+    '..gg..gggG......',
+    '..gG..gggG..gg..',
+    '..gG..gggG..gG..',
+    '..gggggggGggGG..',
+    '...GGGgggGGGG...',
+    '......gggG......',
+    '......gggG......',
+    '......gggG......',
+    '.....zzzzzz.....',
+  ],
+  shroom: [
+    '....mmmmmmmm....',
+    '..mmmmammmmmmm..',
+    '.mmmmmmmmmammmm.',
+    '.mmammmmmmmmmmm.',
+    '.MMMMMMMMMMMMMM.',
+    '......uuuu......',
+    '.......uu.......',
+    '.......uu.......',
+    '.......uu.......',
+    '.......uu.......',
+    '......uuuu......',
+    '.....uu..uu.....',
+  ],
+  bush: [
+    '.....gggggg.....',
+    '...ggrggggrgg...',
+    '..ggggggrggggg..',
+    '..grgggggggrgg..',
+    '..ggggrgggggGg..',
+    '...GGGGGGGGGG...',
+  ],
+  grass: [
+    '....g...g..g....',
+    '...g.g.g..g.....',
+    '....gg.g.gg.....',
+    '.....ggggg......',
+  ],
+  rock: [
+    '.....llllll.....',
+    '....lllllllL....',
+    '...lllalllllL...',
+    '...llllllllLL...',
+    '..llllllllLLLL..',
+    '..lLLllllLLLLL..',
+    '...LLLLLLLLLL...',
+  ],
+  ore: [
+    '.....llllll.....',
+    '....lyllOllL....',
+    '...lllallylL....',
+    '...lOlllllLL....',
+    '..llllylllLyLL..',
+    '..lLLlOllLLLLL..',
+    '...LLLLLLLLLL...',
+  ],
+  crystal: [
+    '.......u........',
+    '......uaU.......',
+    '...u..uuU..u....',
+    '..uaU.uuU.uaU...',
+    '..uuU.uuU.uuU...',
+    '..uuU.uuUuuuU...',
+    '..uuUuuuUuuUU...',
+    '...uUuuuUuuU....',
+    '...llllllllll...',
+    '..LLLLLLLLLLLL..',
+  ],
+  oil: [
+    '.....xxxxxx.....',
+    '...xxxkkkkxxx...',
+    '..xxkkkkkkkkxx..',
+    '..xkkkqkkkkkkx..',
+    '...xxkkkkkkxx...',
+    '.....xxxxxx.....',
+  ],
+  // ===== สิ่งปลูกสร้าง =====
+  campfire: [
+    '.......O........',
+    '......OyO.......',
+    '.....OyyyO......',
+    '....OyyayyO.....',
+    '.....OyyyO......',
+    '...ttOOOOOtt....',
+    '..lttTTTTTttl...',
+    '..llTTTTTTTll...',
+    '...llllllll.....',
+  ],
+  hut: [
+    '.......zz.......',
+    '......zzzz......',
+    '.....zzZzzz.....',
+    '....zzzzzZzz....',
+    '...zzZzzzzzzz...',
+    '..zzzzzzZzzzzz..',
+    '.zzzzzZzzzzzzzz.',
+    '..tttttttttttt..',
+    '..tTttttttttTt..',
+    '..tTttNNNNttTt..',
+    '..tTttNkkNttTt..',
+    '..tTttNkkNttTt..',
+    '..TTTTNkkNTTTT..',
+  ],
+  farm: [
+    '..t.t.t.t.t.t...',
+    '..NNNNNNNNNNNN..',
+    '..gGgGgGgGgGgG..',
+    '..NNNNNNNNNNNN..',
+    '..yGyGyGyGyGyG..',
+    '..NNNNNNNNNNNN..',
+    '..gGgGgGgGgGgG..',
+    '..NNNNNNNNNNNN..',
+    '..t.t.t.t.t.t...',
+  ],
+  mine: [
+    '.....NNNNNN.....',
+    '....NttttttN....',
+    '...NtkkkkkktN...',
+    '...NtkkkkkktN...',
+    '...NtkkkkkktN...',
+    '..llNkkkkkkNll..',
+    '.lllNkkkkkkNlll.',
+    '.llLLLLLLLLLLll.',
+  ],
+  wall: [
+    'llllllllllllllll',
+    'lLlllLlllLlllLll',
+    'llllllllllllllll',
+    'llLlllLlllLlllLl',
+    'llllllllllllllll',
+    'lLlllLlllLlllLll',
+    'LLLLLLLLLLLLLLLL',
+  ],
+  turret: [
+    '.......xx.......',
+    '.......xx.......',
+    '.....QQQQQQ.....',
+    '....QqqqqqqQ....',
+    '....QqqrrqqQ....',
+    '....QqqqqqqQ....',
+    '.....QQQQQQ.....',
+    '.....llllll.....',
+    '....llllllll....',
+    '...llllllllll...',
+    '...LLLLLLLLLL...',
+  ],
+  launchpad: [
+    '.Q............Q.',
+    '.Q............Q.',
+    'QQQQQQQQQQQQQQQQ',
+    'xyxyxyxyxyxyxyxy',
+    'xxxxxxxxxxxxxxxx',
+    '.L............L.',
+  ],
+  pod: [
+    '......wwww......',
+    '....wwwwwwww....',
+    '...wwvvvvvvww...',
+    '..wwwvvvvvvwww..',
+    '..wwwwwwwwwwww..',
+    '..wWWWWWWWWWWw..',
+    '..wwwwwwwwwwww..',
+    '..wwwwkkkkwwww..',
+    '..wwwwkkkkwwww..',
+    '.WWWWWWWWWWWWWW.',
+    '.W.W........W.W.',
+  ],
+  totem: [
+    '.....rrrrr......',
+    '.....rrrrrr.....',
+    '.....rrrrr......',
+    '.....t..........',
+    '.....t..........',
+    '....ttt.........',
+    '....tkt.........',
+    '....ttt.........',
+    '.....t..........',
+    '....tTt.........',
+    '...tTTTt........',
+  ],
+  // ===== ยาน =====
+  rocket: [  // ยานผู้เล่น (ใช้ทั้งจอดบนพื้นและบินในอวกาศ หัวชี้ขึ้น)
+    '.......rr.......',
+    '......rrrr......',
+    '......aaaa......',
+    '.....aaaaaa.....',
+    '.....avvvaa.....',
+    '.....avVvaa.....',
+    '.....aaaaaa.....',
+    '.....aqqqqa.....',
+    '.....aaaaaa.....',
+    '....raaaaaar....',
+    '...rraaaaaarr...',
+    '..rrraaaaaarrr..',
+    '..rr.QQQQQQ.rr..',
+  ],
+  pirate: [
+    '.......RR.......',
+    '......RxxR......',
+    '.....RxxxxR.....',
+    '....RxxrrxxR....',
+    '.R..RxxxxxxR..R.',
+    '.RR.RxxxxxxR.RR.',
+    '.RRRRxxxxxxRRRR.',
+    '.RxxxxxxxxxxxxR.',
+    '.RRRRRxxxxRRRRR.',
+    '.....RRRRRR.....',
+  ],
+  // ===== ไอคอนไอเทม (ใช้ทั้ง UI และของดรอป) =====
+  i_wood: [
+    '................',
+    '..TTTTTTTTTT....',
+    '.TtttttttttTn...',
+    '.TttttttttttTn..',
+    '..TTTTTTTTTTnN..',
+    '.TTTTTTTTTT.....',
+    'TttttttttttTn...',
+    'TtttttttttttTn..',
+    '.TTTTTTTTTTTnN..',
+  ],
+  i_stone: [
+    '.....llllll.....',
+    '....lllllllL....',
+    '...lllalllllL...',
+    '...llllllllLL...',
+    '..llllllllLLLL..',
+    '...LLLLLLLLLL...',
+  ],
+  i_fiber: [
+    '......g.g.......',
+    '.....g.g.g......',
+    '.....g.g.g......',
+    '....g.g.g.g.....',
+    '....zzzzzzz.....',
+    '....g.g.g.g.....',
+    '...g.g.g.g.g....',
+  ],
+  i_food: [
+    '.......rrrr.....',
+    '......rrRRrr....',
+    '.....rrRrrrrr...',
+    '.....rrrrrrRr...',
+    '......rrrrRr....',
+    '......aRRRr.....',
+    '.....aaa........',
+    '....aa..........',
+    '...aaa..........',
+  ],
+  i_hide: [
+    '...t........t...',
+    '...ttttttttttt..',
+    '....tTttttttt...',
+    '....tttttTttt...',
+    '....ttTttttttt..',
+    '...tttttttTtt...',
+    '...t..tttt...t..',
+  ],
+  i_ore: [
+    '.....llllll.....',
+    '....lyllOllL....',
+    '...lllallylL....',
+    '..llllylllLyLL..',
+    '..lLLlOllLLLLL..',
+    '...LLLLLLLLLL...',
+  ],
+  i_metal: [
+    '.....qqqqqq.....',
+    '....qaaaaaaq....',
+    '...qqqqqqqqqQ...',
+    '...QQQQQQQQQQ...',
+  ],
+  i_crystal: [
+    '.......u........',
+    '......uaU.......',
+    '...u..uuU..u....',
+    '..uaU.uuU.uaU...',
+    '..uuU.uuUuuuU...',
+    '...uUuuuUuuU....',
+  ],
+  i_fuel: [
+    '......xxx.......',
+    '.....rrrrrr.....',
+    '....rrrrrrrr....',
+    '....rRRRRRRr....',
+    '....rRyyyyRr....',
+    '....rRyyyyRr....',
+    '....rRRRRRRr....',
+    '....rrrrrrrr....',
+  ],
+  i_chip: [
+    '....q.q.q.q.....',
+    '...gggggggggg...',
+    '..qgGGGGGGGGgq..',
+    '...gGyyyyyyGg...',
+    '..qgGyGGGGyGgq..',
+    '...gGyyyyyyGg...',
+    '..qgGGGGGGGGgq..',
+    '...gggggggggg...',
+    '....q.q.q.q.....',
+  ],
+};
+/* สร้างอาคารแบบมีหลังคา/ผนัง/ลวดลาย จากแม่แบบเดียว (เปลี่ยนสีเพื่อแยกชนิดอาคาร) */
+function houseGrid(roof, wall, accent){
+  return [
+    '.......RR.......',
+    '.....RRRRRR.....',
+    '...RRRRRRRRRR...',
+    '.RRRRRRRRRRRRRR.',
+    'RRRRRRRRRRRRRRRR',
+    '.WWWWWWWWWWWWWW.',
+    '.WWAAWWWWWWAAWW.',
+    '.WWAAWWWWWWAAWW.',
+    '.WWWWWWkkWWWWWW.',
+    '.WWWWWWkkWWWWWW.',
+    '.WWWWWWkkWWWWWW.',
+  ].map(r => r.replace(/R/g, roof).replace(/W/g, wall).replace(/A/g, accent));
+}
+SPR.workshop = houseGrid('L','l','O');   // โรงหลอม
+SPR.lab      = houseGrid('c','w','u');   // ห้องวิจัย
+SPR.market   = houseGrid('y','t','g');   // ตลาด
+SPR.barracks = houseGrid('R','N','r');   // ค่ายทหาร
+SPR.house    = houseGrid('r','l','u');   // บ้านหิน
+SPR.factory  = houseGrid('x','Q','O');   // โรงงาน
+SPR.ahut     = houseGrid('M','m','u');   // บ้านเผ่าต่างดาว (ย้อมสี)
+const NO_OUTLINE = new Set(['grass']);
+
+/* ---------- ระบบแปลงตารางพิกเซล → Canvas (แคชไว้) ----------
+   over = แผนที่เปลี่ยนสีเฉพาะตัว เช่น {u:'#ff0', m:'#0f0'} ใช้ย้อมสีสิ่งมีชีวิตต่างดาวตามดาว */
+const HEXC = {};
+function hexRGB(h){
+  let c = HEXC[h]; if (c) return c;
+  const s = h.replace('#','');
+  const full = s.length === 3 ? s.split('').map(x=>x+x).join('') : s;
+  c = [parseInt(full.slice(0,2),16), parseInt(full.slice(2,4),16), parseInt(full.slice(4,6),16)];
+  HEXC[h] = c; return c;
+}
+const rgbHex = (r,g,b)=>'#'+[r,g,b].map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+function shade(hex, amt){ const [r,g,b] = hexRGB(hex); return rgbHex(r+amt,g+amt,b+amt); }
+function hsl2hex(h,s,l){
+  s/=100; l/=100; const k=n=>(n+h/30)%12, a=s*Math.min(l,1-l);
+  const f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
+  return rgbHex(f(0)*255,f(8)*255,f(4)*255);
+}
+function buildSprite(grid, over, white, noOutline){
+  const H = grid.length, Wd = 16, cw = Wd+2, ch = H+2;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const g = cv.getContext('2d'); const img = g.createImageData(cw, ch); const d = img.data;
+  const filled = new Uint8Array(cw*ch);
+  for (let y=0; y<H; y++){ const row = grid[y];
+    for (let x=0; x<Wd; x++){ const chr = row[x]; if (!chr || chr === '.') continue;
+      let col = (over && over[chr]) || PAL[chr]; if (!col) continue;
+      if (white) col = '#ffffff';
+      const [r,gg,b] = hexRGB(col); const i = (y+1)*cw + (x+1);
+      filled[i] = 1; d[i*4]=r; d[i*4+1]=gg; d[i*4+2]=b; d[i*4+3]=255; } }
+  if (!noOutline) for (let y=0; y<ch; y++) for (let x=0; x<cw; x++){ const i = y*cw+x; if (filled[i]) continue;
+    if ((x>0&&filled[i-1])||(x<cw-1&&filled[i+1])||(y>0&&filled[i-cw])||(y<ch-1&&filled[i+cw])){
+      d[i*4]=10; d[i*4+1]=10; d[i*4+2]=14; d[i*4+3]=255; } }
+  g.putImageData(img, 0, 0); return cv;
+}
+const SPR_CACHE = new Map();
+function getSpr(name, over, white){
+  const key = name + '|' + (over ? (over._k || (over._k = JSON.stringify(over))) : '') + (white ? '|w' : '');
+  let c = SPR_CACHE.get(key);
+  if (!c){ c = buildSprite(SPR[name] || SPR.rock, over, white, NO_OUTLINE.has(name)); SPR_CACHE.set(key, c); }
+  return c;
+}
+const ICON_CACHE = {};
+function iconURL(name, over){ const k = name + (over ? over._k || JSON.stringify(over) : '');
+  return ICON_CACHE[k] || (ICON_CACHE[k] = getSpr(name, over).toDataURL()); }
+const icoHTML = (r)=>`<img class="ico" src="${iconURL('i_'+r)}" alt="">`;
+
+/* สีเสื้อผ้าตามขั้นวิวัฒนาการ (แก้ชุดตัวละครที่นี่) */
+const CLOTHES = {
+  hide:  {c:'#9c6b3c', C:'#6e4524', p:'#6e4524', o:'#4a2e18'},
+  cloth: {c:'#3c7dd9', C:'#285aa5', p:'#4a3b2c', o:'#2a2a2a'},
+  cloth2:{c:'#e8e8ee', C:'#9aa4b4', p:'#2d3a5a', o:'#1a1a1a'},
+};
+
+/* =====================================================================================
+   2) PROCEDURAL UNIVERSE, STAR/PLANET GENERATOR & STATE IMPACT
+   ===================================================================================== */
+const clamp = (v,a,b)=>v<a?a:v>b?b:v;
+const lerp = (a,b,t)=>a+(b-a)*t;
+const rand = (a,b)=>a+Math.random()*(b-a);
+const d2 = (ax,ay,bx,by)=>{ const dx=ax-bx, dy=ay-by; return dx*dx+dy*dy; };
+const fl = n=>Math.floor(n+1e-9);
+
+/* ---------- แฮช/สุ่มแบบกำหนดผลได้ (Deterministic) — หัวใจของดาวนับล้านดวง ----------
+   ดาวทุกดวงถูก "คำนวณ" จากพิกัดเซกเตอร์ + ดัชนี ไม่ได้ถูกเก็บไว้ จึงมีได้ไม่จำกัดโดยไม่กินหน่วยความจำ */
+function hash3(a,b,c){
+  let h = Math.imul(a|0,0x27d4eb2d) ^ Math.imul(b|0,0x165667b1) ^ Math.imul(c|0,0x9e3779b1);
+  h = Math.imul(h ^ (h>>>15), 0x85ebca6b); h = Math.imul(h ^ (h>>>13), 0xc2b2ae35); h ^= h>>>16;
+  return (h>>>0)/4294967296;
+}
+const hashInt = (a,b,c)=>Math.floor(hash3(a,b,c)*4294967296)|0;
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function vnoise(x,y,seed){
+  const xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi;
+  const u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf);
+  const a=hash3(xi,yi,seed), b=hash3(xi+1,yi,seed), c=hash3(xi,yi+1,seed), d=hash3(xi+1,yi+1,seed);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+}
+const fbm = (x,y,s)=>vnoise(x,y,s)*0.55+vnoise(x*2.1,y*2.1,s+17)*0.3+vnoise(x*4.3,y*4.3,s+31)*0.15;
+const SYL = ['ka','ra','to','mi','zu','ven','or','tal','ix','qua','sel','dor','ny','phe','lo','ar','kai','bel','ru','zan','te','vos','um','gri','el','xo','sha','neb','lu','tor'];
+function makeName(rnd, n){ let s=''; for(let i=0;i<n;i++) s+=SYL[Math.floor(rnd()*SYL.length)]; return s[0].toUpperCase()+s.slice(1); }
+const ROMAN = ['I','II','III','IV','V','VI'];
+
+/* ---------- ไบโอม: สีพื้น ทรัพยากร ความอันตราย ความน่าอยู่ (เพิ่มไบโอมใหม่ได้ที่นี่) ---------- */
+const BIOMES = {
+  temperate:{n:'เขียวชอุ่ม', c:{deep:'#1f4f8a',water:'#2f6fb0',sand:'#d8c48a',g1:'#4f8f3a',g2:'#447f32',rock:'#7f7f78'}, wl:0.36, habit:0.95, life:1, hazard:null,
+    objs:[['tree',.085],['bush',.03],['grass',.06],['rock',.022],['ore',.006],['oil',.002]], res:{wood:1.2,stone:1,ore:.7,crystal:.1,fuel:.4,food:1.2}},
+  jungle:{n:'ป่าดิบชื้น', c:{deep:'#164a6a',water:'#23708a',sand:'#b8a86a',g1:'#2f7a2a',g2:'#276a24',rock:'#6a6a5e'}, wl:0.38, habit:0.8, life:1, hazard:null,
+    objs:[['tree',.14],['bush',.05],['grass',.07],['shroom',.01],['rock',.015],['ore',.004]], res:{wood:1.6,stone:.7,ore:.5,crystal:.2,fuel:.3,food:1.5}},
+  ocean:{n:'มหาสมุทร', c:{deep:'#123d78',water:'#2563a8',sand:'#e0d09a',g1:'#5aa04a',g2:'#4c8f40',rock:'#8a8a80'}, wl:0.5, habit:0.65, life:1, hazard:null,
+    objs:[['tree',.05],['bush',.03],['grass',.04],['rock',.02],['ore',.004]], res:{wood:.8,stone:.6,ore:.4,crystal:.3,fuel:.6,food:1.4}},
+  desert:{n:'ทะเลทราย', c:{deep:'#2a5a7a',water:'#3c7a9a',sand:'#e8c878',g1:'#d9b060',g2:'#c99a4c',rock:'#9a7a58'}, wl:0.2, habit:0.4, life:1, hazard:{n:'ความร้อน',dmg:0.35,t:'heat'},
+    objs:[['cactus',.03],['rock',.04],['ore',.012],['oil',.01],['grass',.01]], res:{wood:.3,stone:1.2,ore:1.2,crystal:.4,fuel:1.6,food:.4}},
+  ice:{n:'ดาวน้ำแข็ง', c:{deep:'#8fb8d8',water:'#b8d8f0',sand:'#e8f0f8',g1:'#dfe9f2',g2:'#cddbe8',rock:'#8a98a8'}, wl:0.34, ice:1, habit:0.35, life:1, hazard:{n:'ความหนาว',dmg:0.4,t:'cold'},
+    objs:[['pine',.05],['rock',.04],['crystal',.012],['ore',.008]], res:{wood:.6,stone:1,ore:.9,crystal:1.2,fuel:.5,food:.5}},
+  toxic:{n:'หมอกพิษ', c:{deep:'#2c4a1a',water:'#4f7a20',sand:'#8a8a3a',g1:'#5a6a2a',g2:'#4c5a22',rock:'#5c5a48'}, wl:0.33, habit:0.15, life:1, hazard:{n:'ก๊าซพิษ',dmg:0.7,t:'toxic'},
+    objs:[['shroom',.07],['rock',.03],['crystal',.01],['oil',.008]], res:{wood:.4,stone:.8,ore:.8,crystal:1,fuel:1.4,food:.4}},
+  lava:{n:'ดาวลาวา', c:{deep:'#5a1a0a',water:'#8a2a0a',sand:'#3a2a2a',g1:'#3e3434',g2:'#352c2c',rock:'#55504c',lava:'#ff5a1a'}, wl:0.25, lavaW:1, habit:0.05, life:0.5, hazard:{n:'ความร้อนสูง',dmg:1.2,t:'heat'},
+    objs:[['rock',.06],['ore',.03],['crystal',.015]], res:{wood:0,stone:1.4,ore:2,crystal:1.4,fuel:.2,food:.1}},
+  barren:{n:'ไร้ชีวิต', c:{deep:'#3a3a44',water:'#4a4a56',sand:'#9a948a',g1:'#8a8478',g2:'#7c766c',rock:'#6a6560'}, wl:0.15, habit:0.1, life:0, hazard:{n:'ไร้อากาศ',dmg:1.0,t:'vacuum'},
+    objs:[['rock',.06],['ore',.02],['crystal',.012]], res:{wood:0,stone:1.5,ore:1.5,crystal:1,fuel:.1,food:0}},
+  crystal:{n:'ดาวคริสตัล', c:{deep:'#2a1a5a',water:'#4a2a8a',sand:'#b8a8d8',g1:'#6a5a9a',g2:'#5c4c8a',rock:'#7a70a0'}, wl:0.3, habit:0.3, life:1, hazard:{n:'รังสี',dmg:0.5,t:'rad'},
+    objs:[['crystal',.05],['rock',.03],['shroom',.02],['ore',.01]], res:{wood:.2,stone:.8,ore:1,crystal:2.5,fuel:.4,food:.4}},
+};
+const BIOME_W = [['temperate',.11],['jungle',.09],['ocean',.1],['desert',.15],['ice',.14],['toxic',.11],['lava',.1],['barren',.15],['crystal',.05]];
+
+/* ---------- วัตถุบนพื้น (ต้นไม้ หิน แร่) ---------- */
+const OBJ = ['','tree','pine','cactus','shroom','bush','grass','rock','ore','crystal','oil'];
+const OBJ_INFO = {
+  tree:{hp:6,drop:{wood:2},regrow:1}, pine:{hp:6,drop:{wood:2},regrow:1}, cactus:{hp:3,drop:{fiber:1,food:1},regrow:1},
+  shroom:{hp:4,drop:{food:1,fiber:1,wood:1},regrow:1}, bush:{hp:2,drop:{food:1,fiber:1},regrow:1}, grass:{hp:1,drop:{fiber:1},regrow:1},
+  rock:{hp:6,drop:{stone:2}}, ore:{hp:9,drop:{ore:2,stone:1},need:'mining'}, crystal:{hp:10,drop:{crystal:1},need:'mining'}, oil:{hp:8,drop:{fuel:2},need:'oil'},
+};
+
+/* ---------- สิ่งมีชีวิต: ค่าพลัง + พฤติกรรม AI ----------
+   behavior: prey=หนีเมื่อเข้าใกล้ / neutral=สู้เมื่อถูกโจมตี / predator=ไล่ล่า / territorial=ปกป้องอาณาเขต */
+const CREATURES = {
+  deer:{n:'กวาง',spr:'deer',hp:12,atk:0,spd:58,beh:'prey',drop:{food:3,hide:1}},
+  boar:{n:'หมูป่า',spr:'boar',hp:22,atk:4,spd:46,beh:'neutral',drop:{food:4,hide:1}},
+  wolf:{n:'หมาป่า',spr:'wolf',hp:22,atk:5,spd:64,beh:'predator',drop:{food:2,hide:2}},
+  grazer:{n:'สัตว์กินพืชต่างดาว',spr:'grazer',hp:16,atk:0,spd:52,beh:'prey',drop:{food:3,hide:1}},
+  blob:{n:'สไลม์',spr:'blob',hp:18,atk:4,spd:30,beh:'territorial',drop:{food:1,crystal:1}},
+  crawler:{n:'แมงล่าเหยื่อ',spr:'crawler',hp:24,atk:6,spd:62,beh:'predator',drop:{food:2,hide:2}},
+  beast:{n:'อสูรเกราะ',spr:'beast',hp:55,atk:9,spd:40,beh:'territorial',drop:{food:6,hide:4,crystal:1}},
+};
+const PREDATORS = {wolf:'deer', crawler:'grazer'};   // ผู้ล่า → เหยื่อหลัก (ใช้คำนวณความหิวของผู้ล่า)
+
+/* ---------- ดาวฤกษ์ ---------- */
+const STAR_CACHE = new Map(), PLANET_CACHE = new Map();
+function starAt(sx, sy){
+  const k = sx+','+sy; if (STAR_CACHE.has(k)) return STAR_CACHE.get(k);
+  let st = null;
+  if (Math.abs(sx) <= CFG.GALAXY_R && Math.abs(sy) <= CFG.GALAXY_R){
+    if (sx===0 && sy===0) st = {sx:0,sy:0,x:450,y:450,name:'Sol',color:'#ffe27a',r:26,n:4};
+    else if (hash3(sx,sy,11) < CFG.STAR_CHANCE){
+      const rnd = mulberry32(hashInt(sx,sy,12));
+      const types = [['#ffe27a',22],['#ffb36b',18],['#ff7b5a',14],['#bcd6ff',28],['#ffffff',20],['#9ab8ff',32]];
+      const t = types[Math.floor(rnd()*types.length)];
+      st = {sx, sy, x:sx*CFG.SECTOR+180+rnd()*540, y:sy*CFG.SECTOR+180+rnd()*540, name:makeName(rnd, 2+(rnd()*2|0)), color:t[0], r:t[1], n:1+Math.floor(rnd()*5)};
+    }
+  }
+  if (STAR_CACHE.size > 30000) STAR_CACHE.clear();
+  STAR_CACHE.set(k, st); return st;
+}
+/* ---------- ดาวเคราะห์ (สุ่มตาม seed ของพิกัด — ดวงเดิมได้ผลเดิมเสมอ) ---------- */
+function getPlanet(sx, sy, i){
+  const id = sx+','+sy+','+i; let p = PLANET_CACHE.get(id); if (p) return p;
+  const st = starAt(sx, sy); if (!st || i >= st.n) return null;
+  const rnd = mulberry32(hashInt(sx, sy, 100+i));
+  const sol = sx===0 && sy===0, earth = sol && i===2;
+  const distHome = Math.hypot(sx, sy);
+  let biome;
+  if (sol) biome = ['lava','toxic','temperate','desert'][i];
+  else {
+    const ws = BIOME_W.map(([b,w])=>[b, w*((i===0&&(b==='lava'||b==='desert'))?2.5:1)*((i>=3&&(b==='ice'||b==='barren'))?2:1)]);
+    let r = rnd()*ws.reduce((a,x)=>a+x[1],0), acc = 0; biome = 'barren';
+    for (const [b,w] of ws){ acc += w; if (r < acc){ biome = b; break; } }
+  }
+  const B = BIOMES[biome];
+  const hue = Math.floor(rnd()*360);
+  p = {
+    id, sx, sy, i, star:st, earth, biome,
+    name: earth ? 'โลก' : (sol ? ['Mercury','Venus','Earth','Mars'][i] : st.name+' '+ROMAN[i]),
+    seed: hashInt(sx, sy, 200+i), orbitR: 80+i*52, phase: rnd()*TAU, ospeed: (0.012+rnd()*0.012)/(1+i*0.4),
+    radius: earth ? 18 : 10+rnd()*13,
+    danger: earth ? 1 : clamp(Math.round(1 + distHome/35 + rnd()*4 + (B.hazard?1:0)), 1, 10),
+    habit: earth ? 1 : clamp(B.habit + (rnd()-0.5)*0.2, 0.02, 1),
+    rich: {}, fauna: [], factions: [], zones: [{x:0,y:0,r:7}], villages: [], hue,
+  };
+  for (const r of ['wood','stone','ore','crystal','fuel','food']) p.rich[r] = (B.res[r]||0) * (earth ? 1 : 0.6+rnd()*0.9);
+  // ย้อมสีพืช/สัตว์ต่างดาวตาม hue ของดาว (แก้สีโทนดาวได้ที่นี่)
+  p.veg = earth ? null : {g:hsl2hex(hue,55,52), G:hsl2hex(hue,55,34), d:hsl2hex(hue,60,24), r:hsl2hex((hue+150)%360,70,55), m:hsl2hex((hue+60)%360,55,58), M:hsl2hex((hue+60)%360,55,36), u:hsl2hex((hue+200)%360,60,62), U:hsl2hex((hue+200)%360,60,40)};
+  p.life = {u:hsl2hex((hue+90)%360,60,60), U:hsl2hex((hue+90)%360,60,38), m:hsl2hex((hue+30)%360,60,58), M:hsl2hex((hue+30)%360,60,36), r:hsl2hex((hue+300)%360,65,52), R:hsl2hex((hue+300)%360,65,32), L:hsl2hex((hue+180)%360,30,45), q:hsl2hex((hue+180)%360,30,70), y:hsl2hex((hue+40)%360,90,60)};
+  if (earth){
+    p.fauna = ['deer','boar','wolf'];
+    p.factions = ['earth0','earth1','earth2'];
+    p.villages = [{x:-40,y:-26},{x:46,y:-30},{x:8,y:50}];
+  } else if (!sol && B.life && rnd() < 0.9*B.life + 0.05){
+    const pool = biome==='lava' ? ['blob','beast'] : ['grazer','blob','crawler','beast'];
+    p.fauna = pool.filter(()=>rnd()<0.6); if (!p.fauna.length) p.fauna = [pool[0]];
+    if (rnd() < 0.34){ p.factions = ['f:'+id]; const a = rnd()*TAU, dd = 30+rnd()*16; p.villages = [{x:Math.round(Math.cos(a)*dd), y:Math.round(Math.sin(a)*dd)}]; }
+  }
+  for (const v of p.villages) p.zones.push({x:v.x, y:v.y, r:8});
+  if (PLANET_CACHE.size > 5000) PLANET_CACHE.clear();
+  PLANET_CACHE.set(id, p); return p;
+}
+function planetById(id){ const [a,b,c] = id.split(',').map(Number); return getPlanet(a,b,c); }
+/* ตำแหน่งดาวเคราะห์ในอวกาศ ณ เวลาปัจจุบัน (โคจรรอบดาวฤกษ์ต่อเนื่อง) */
+function planetPos(P){ const a = P.phase + S.time*P.ospeed; return {x:P.star.x + Math.cos(a)*P.orbitR, y:P.star.y + Math.sin(a)*P.orbitR}; }
+const sectorDist = (P)=>Math.hypot(P.sx, P.sy);
+
+/* ---------- STATE IMPACT: สถานะโลกที่ถูกจดจำถาวร (ผลกระทบลูกโซ่ระยะยาว) ----------
+   fauna[sp]  = ประชากรสัตว์แต่ละชนิด (0-1.2)  ← ล่ามากไปลดลง → สูญพันธุ์ถาวร
+   flora      = ความสมบูรณ์ของป่า               ← ตัดไม้มาก → งอกช้า → ไม้/อาหารลดลง
+   ore        = ปริมาณแร่คงเหลือของดาว          ← เหมืองขุดจนหมดได้
+   pollution  = มลพิษ                           ← โรงงาน → สัตว์ฟื้นช้า/ความเสถียรอาณานิคมลด
+   harvested  = ตำแหน่งที่ถูกเก็บไปแล้ว (หินแร่ไม่กลับมา) */
+function W(pid){
+  if (!S.world[pid]) S.world[pid] = {fauna:{}, flora:1, ore:1, pollution:0, harvested:{}, structs:[], extinct:{}, kills:0};
+  return S.world[pid];
+}
+function faunaLvl(pid, sp){ const w = W(pid); if (w.extinct[sp]) return 0; return w.fauna[sp] ?? 1; }
+function hurtFauna(pid, sp, amt){
+  const w = W(pid); if (w.extinct[sp]) return;
+  w.fauna[sp] = Math.max(0, (w.fauna[sp] ?? 1) - amt);
+  if (w.fauna[sp] < CFG.EXTINCT_AT) declareExtinct(pid, sp);
+}
+function declareExtinct(pid, sp){
+  const w = W(pid); if (w.extinct[sp]) return; w.extinct[sp] = 1; w.fauna[sp] = 0; S.stats.extinct++;
+  const P = planetById(pid);
+  addLog(`☠️ ${CREATURES[sp].n} สูญพันธุ์ถาวรบน ${P.name}! (ผลกระทบระยะยาว: อาหารจากการล่าหายไป ผู้ล่าอาจหิวโหย)`, 'bad', true);
+  S.karma += 2;
+}
+/* รายงานผลกระทบระยะยาวสำหรับ UI */
+function consequenceReport(){
+  const out = [];
+  for (const pid in S.world){ const w = S.world[pid], P = planetById(pid); if (!P) continue;
+    const fa = P.fauna.map(sp=>`${CREATURES[sp].n} ${w.extinct[sp]?'<span class="bad">สูญพันธุ์</span>':Math.round(faunaLvl(pid,sp)*100)+'%'}`).join(', ');
+    out.push(`<b>${P.name}</b> — ป่า ${Math.round(w.flora*100)}% • แร่คงเหลือ ${Math.round(w.ore*100)}% • มลพิษ ${Math.round(w.pollution*100)}%<br><span class="muted">สัตว์: ${fa||'-'}</span>`);
+  }
+  return out;
+}
+
+/* ---------- พื้นผิวดาว: ชังก์ไทล์แบบไม่สิ้นสุด ----------
+   tile: 0 น้ำลึก 1 น้ำตื้น 2 ทราย 3 พื้น 4 พื้นเข้ม 5 หินผา 6 ลาวา */
+function genChunk(P, cx, cy){
+  const B = BIOMES[P.biome], N = CFG.CHUNK, t = new Uint8Array(N*N), o = new Uint8Array(N*N);
+  for (let j=0;j<N;j++) for (let i=0;i<N;i++){
+    const wx = cx*N+i, wy = cy*N+j;
+    let h = fbm(wx*0.04, wy*0.04, P.seed); const m = vnoise(wx*0.09, wy*0.09, P.seed+77);
+    let forced = false;
+    for (const z of P.zones){ const dd = Math.hypot(wx-z.x, wy-z.y); if (dd < z.r){ h = Math.max(h, B.wl+0.12); if (h > 0.73) h = 0.6; if (dd < z.r-2) forced = true; } }
+    let tt;
+    if (h < B.wl-0.07) tt = 0; else if (h < B.wl) tt = 1; else if (h < B.wl+0.035) tt = 2; else if (h > 0.74) tt = 5; else tt = m > 0.55 ? 4 : 3;
+    if (B.lavaW && tt <= 1) tt = 6;
+    t[j*N+i] = tt;
+    if (!forced && tt >= 2 && tt <= 5){
+      const r = hash3(wx, wy, P.seed+999); let acc = 0;
+      for (const [name, w0] of B.objs){ let w = w0;
+        if (name==='tree'||name==='bush'||name==='pine'||name==='shroom') w *= (tt===2?0.2:tt===5?0.3:0.6+m*0.8);
+        if (name==='rock'||name==='ore'||name==='crystal') w *= tt===5?2.5:1;
+        if (name==='cactus' && tt===2) w *= 2;
+        acc += w; if (r < acc){ o[j*N+i] = OBJ.indexOf(name); break; } }
+    }
+  }
+  return {t, o};
+}
+function chunkOf(tx, ty){
+  const N = CFG.CHUNK, cx = Math.floor(tx/N), cy = Math.floor(ty/N), k = cx+','+cy;
+  let c = RT.chunks.get(k);
+  if (!c){ if (RT.chunks.size > 500) RT.chunks.clear(); c = genChunk(curPlanet(), cx, cy); RT.chunks.set(k, c); }
+  return c;
+}
+function tileAt(tx, ty){ const N = CFG.CHUNK, c = chunkOf(tx, ty); return c.t[(ty-Math.floor(ty/N)*N)*N + (tx-Math.floor(tx/N)*N)]; }
+function objAt(tx, ty){
+  const N = CFG.CHUNK, c = chunkOf(tx, ty); const code = c.o[(ty-Math.floor(ty/N)*N)*N + (tx-Math.floor(tx/N)*N)];
+  if (!code) return null;
+  const name = OBJ[code], key = tx+','+ty, w = W(S.pid), hv = w.harvested[key];
+  if (hv !== undefined){
+    const info = OBJ_INFO[name];
+    // งอกใหม่ช้าลงเมื่อป่าเสื่อมโทรม (flora ต่ำ) — ผลกระทบจากการตัดไม้มากเกินไป
+    if (info.regrow && S.time - hv > CFG.REGROW[name] / Math.max(0.15, w.flora)){ delete w.harvested[key]; return name; }
+    return null;
+  }
+  return name;
+}
+function structAt(tx, ty){ return RT.structIdx.get(tx+','+ty) || null; }
+function rebuildStructIdx(){ RT.structIdx = new Map(); if (S.mode !== 'ground') return; for (const s of W(S.pid).structs) RT.structIdx.set(s.tx+','+s.ty, s); }
+function isBlocked(tx, ty){
+  const t = tileAt(tx, ty), B = BIOMES[curPlanet().biome];
+  if (t === 0 && !B.ice) return true;
+  const s = structAt(tx, ty); if (s && STRUCTS[s.type] && STRUCTS[s.type].solid) return true;
+  return false;
+}
+function findLand(tx, ty){
+  for (let r=0; r<40; r++) for (let a=0; a<Math.max(1,r*8); a++){
+    const ang = a/(Math.max(1,r*8))*TAU, x = Math.round(tx+Math.cos(ang)*r), y = Math.round(ty+Math.sin(ang)*r);
+    const t = tileAt(x,y); if (!isBlocked(x,y) && t !== 6 && t !== 1 && !structAt(x,y)) return {x, y};
+  }
+  return {x:tx, y:ty};
+}
+
+/* =====================================================================================
+   3) EVOLUTION, SURVIVAL, SPACEFLIGHT & COLONY MANAGEMENT
+   ===================================================================================== */
+let S = null;   // สถานะเกมทั้งหมด (บันทึกลง localStorage)
+const RT = {    // สถานะชั่วคราวขณะรัน (ไม่บันทึก)
+  ents:[], proj:[], fx:[], texts:[], pirates:[], chunks:new Map(), structIdx:new Map(), tiles:null, tilesPid:null,
+  cam:{x:0,y:0}, spawnT:0, nearPlanet:null, thrust:0, shake:0, hitObj:{}, warp:false, trans:0, battleAnim:null,
+};
+
+/* ---------- ขั้นวิวัฒนาการ (ปรับเกณฑ์ IQ/เงื่อนไขได้ที่นี่) ---------- */
+const STAGES = [
+  {n:'ลิงป่า', iq:0, spr:'ape'},
+  {n:'มนุษย์วานร', iq:50, spr:'hominid', req:['stonetool']},
+  {n:'มนุษย์ยุคหิน', iq:160, spr:'human', cloth:'hide', req:['fire']},
+  {n:'มนุษย์ผู้รู้', iq:420, spr:'human', cloth:'cloth', req:['language']},
+  {n:'อารยชน', iq:1000, spr:'human', cloth:'cloth2', req:['writing']},
+  {n:'ชาวอวกาศ', iq:2300, spr:'human', cloth:'cloth2', req:['rocketry']},
+];
+/* ---------- ต้นไม้เทคโนโลยีแตกแขนง (S=เอาชีวิตรอด H=ล่า/อาวุธ T=เทคโนโลยี P=อำนาจ/สังคม)
+   exp = คู่ทรัพยากรสำหรับ "ทดลอง" ค้นพบเองแบบลองผิดลองถูก (ถูกกว่าการวิจัยตรง) */
+const TECHS = {
+  stonetool:{n:'เครื่องมือหิน',br:'S',tier:0,kp:15,req:[],stage:0,cost:{stone:2,wood:1},exp:['stone','wood'],d:'เก็บของ x2, ดาเมจ +2'},
+  fire:{n:'การก่อไฟ',br:'S',tier:0,kp:30,req:['stonetool'],stage:1,cost:{wood:3,stone:2},exp:['stone','stone'],d:'กองไฟ: อาหารสุก ฟื้น HP ไล่ผู้ล่า'},
+  spear:{n:'หอกไม้',br:'H',tier:1,kp:30,req:['stonetool'],stage:1,cost:{wood:4,fiber:3},exp:['fiber','wood'],d:'ดาเมจ +5'},
+  clothing:{n:'เครื่องนุ่งห่ม',br:'S',tier:1,kp:35,req:['stonetool'],stage:1,cost:{hide:3,fiber:3},exp:['fiber','hide'],d:'ลดดาเมจ 10%, ทนร้อน/หนาว'},
+  language:{n:'ภาษา',br:'P',tier:1,kp:60,req:['fire'],stage:2,cost:{food:8},d:'สื่อสาร ค้าขาย ทูตกับเผ่าอื่น'},
+  shelter:{n:'ที่พักพิง',br:'S',tier:1,kp:45,req:['fire'],stage:2,cost:{wood:10},d:'กระท่อม กำแพง (+ประชากร)'},
+  bow:{n:'ธนู',br:'H',tier:2,kp:70,req:['spear'],stage:2,cost:{wood:8,fiber:6},d:'โจมตีระยะไกล'},
+  agriculture:{n:'เกษตรกรรม',br:'S',tier:2,kp:80,req:['shelter','language'],stage:2,cost:{food:12},exp:['fiber','food'],d:'ไร่นา อาหารยั่งยืน'},
+  mining:{n:'การทำเหมือง',br:'T',tier:2,kp:80,req:['stonetool'],stage:2,cost:{wood:10,stone:10},d:'ขุดแร่/คริสตัล สร้างเหมือง'},
+  smelting:{n:'การหลอมโลหะ',br:'T',tier:3,kp:120,req:['mining','fire'],stage:3,cost:{ore:8,wood:10},exp:['ore','wood'],d:'โรงหลอม แร่→โลหะ'},
+  metaltools:{n:'อาวุธ/เครื่องมือโลหะ',br:'H',tier:3,kp:140,req:['smelting','spear'],stage:3,cost:{metal:8},d:'ดาเมจ +8 เก็บของ x3'},
+  writing:{n:'การเขียน',br:'T',tier:3,kp:150,req:['language'],stage:3,cost:{fiber:10,wood:10},d:'ห้องวิจัย, KP x1.5'},
+  trade:{n:'การค้า',br:'P',tier:3,kp:130,req:['language'],stage:3,cost:{food:20},d:'ตลาด ราคาดีขึ้น 10%'},
+  medicine:{n:'การแพทย์',br:'S',tier:4,kp:200,req:['writing','agriculture'],stage:3,cost:{food:20,fiber:10},d:'HP +30, ฟื้นฟูเร็ว, ประชากรโตเร็ว'},
+  military:{n:'กองทัพ',br:'P',tier:4,kp:180,req:['metaltools','language'],stage:3,cost:{metal:10,food:20},d:'ค่ายทหาร, บุกโจมตี'},
+  engineering:{n:'วิศวกรรม',br:'T',tier:4,kp:220,req:['smelting','writing'],stage:3,cost:{metal:15,stone:20},d:'บ้านหิน, ผลผลิต +'},
+  diplomacy:{n:'การทูต',br:'P',tier:4,kp:200,req:['trade','writing'],stage:4,cost:{food:20,hide:5},d:'ของขวัญ +50%, ค้าทางไกล, สันติง่ายขึ้น'},
+  oil:{n:'ปิโตรเลียม',br:'T',tier:5,kp:260,req:['engineering'],stage:4,cost:{metal:10},d:'ขุดน้ำมัน → เชื้อเพลิง'},
+  electricity:{n:'ไฟฟ้า',br:'T',tier:5,kp:320,req:['engineering'],stage:4,cost:{metal:20,crystal:2},exp:['crystal','metal'],d:'โรงงานผลิตชิป (มลพิษ!)'},
+  firearms:{n:'อาวุธปืน',br:'H',tier:5,kp:300,req:['military','engineering'],stage:4,cost:{metal:20},d:'ยิงไกล ป้อมปืน'},
+  ecology:{n:'นิเวศวิทยา',br:'S',tier:5,kp:260,req:['medicine'],stage:4,cost:{wood:30},d:'ลดมลพิษ สัตว์/ป่าฟื้นเร็ว x2'},
+  rocketry:{n:'จรวด',br:'T',tier:6,kp:500,req:['electricity','oil'],stage:4,cost:{metal:30,fuel:10,chip:3},exp:['fuel','metal'],d:'ฐานปล่อยจรวด + ยานอวกาศ'},
+  spacesuit:{n:'ชุดอวกาศ',br:'S',tier:6,kp:380,req:['rocketry','clothing'],stage:5,cost:{metal:10,chip:2,fiber:10},d:'ทนอันตรายบนดาวอื่น 90%'},
+  colonization:{n:'การตั้งอาณานิคม',br:'P',tier:6,kp:420,req:['rocketry','agriculture'],stage:5,cost:{metal:20,food:40},d:'ขนคนไปตั้งอาณานิคม'},
+  laser:{n:'อาวุธเลเซอร์',br:'H',tier:7,kp:650,req:['firearms','electricity'],stage:5,cost:{crystal:6,chip:4},d:'ดาเมจสูง ปืนยาน +'},
+  shields:{n:'โล่พลังงาน',br:'T',tier:7,kp:700,req:['laser'],stage:5,cost:{crystal:10,chip:6},d:'ลดดาเมจ 35%, ตัวยาน +80'},
+  warp:{n:'วาร์ปไดรฟ์',br:'T',tier:8,kp:900,req:['rocketry'],stage:5,cost:{crystal:15,chip:10},d:'ปุ่มวาร์ป x3 ความเร็ว ประหยัดเชื้อเพลิง'},
+  terraform:{n:'เทอราฟอร์ม',br:'S',tier:9,kp:1200,req:['warp','colonization','ecology'],stage:5,cost:{chip:15,crystal:15},d:'อาณานิคมน่าอยู่ขึ้นมาก'},
+};
+const BR_NAME = {S:'🌿 เอาชีวิตรอด',H:'🗡️ ล่า/อาวุธ',T:'⚙️ เทคโนโลยี',P:'👑 อำนาจ/สังคม'};
+const EXPERIMENTS = {}; for (const id in TECHS){ const t = TECHS[id]; if (t.exp) EXPERIMENTS[[...t.exp].sort().join('+')] = id; }
+
+/* ---------- สิ่งปลูกสร้าง ---------- */
+const STRUCTS = {
+  campfire:{n:'กองไฟ',tech:'fire',cost:{wood:5,stone:2},solid:false,d:'อาหารสุก ฟื้น HP ไล่ผู้ล่า แสงสว่าง'},
+  hut:{n:'กระท่อม',tech:'shelter',cost:{wood:14,fiber:6},solid:true,pop:4,d:'ประชากรสูงสุด +4'},
+  wall:{n:'กำแพงหิน',tech:'shelter',cost:{stone:4},solid:true,d:'กันศัตรู ป้องกันการบุก +'},
+  farm:{n:'ไร่นา',tech:'agriculture',cost:{wood:8,fiber:6,food:4},solid:false,d:'รองรับชาวนา 3 คน'},
+  mine:{n:'เหมือง',tech:'mining',cost:{wood:20,stone:10},solid:true,d:'รองรับคนงานเหมือง 4 คน'},
+  workshop:{n:'โรงหลอม',tech:'smelting',cost:{stone:20,wood:10},solid:true,d:'ช่าง: แร่ → โลหะ'},
+  lab:{n:'ห้องวิจัย',tech:'writing',cost:{wood:20,stone:20,fiber:10},solid:true,d:'นักวิจัยผลิต KP x4'},
+  market:{n:'ตลาด',tech:'trade',cost:{wood:30,stone:15},solid:true,d:'ความเสถียร + รายได้เครดิต'},
+  barracks:{n:'ค่ายทหาร',tech:'military',cost:{wood:20,stone:30,metal:10},solid:true,d:'พลังรบทหาร x1.5'},
+  house:{n:'บ้านหิน',tech:'engineering',cost:{stone:30,metal:5},solid:true,pop:8,d:'ประชากรสูงสุด +8'},
+  factory:{n:'โรงงาน',tech:'electricity',cost:{metal:30,stone:30},solid:true,d:'ช่าง: โลหะ+คริสตัล → ชิป (มลพิษ!)'},
+  turret:{n:'ป้อมปืน',tech:'firearms',cost:{metal:15,stone:10},solid:true,d:'ยิงศัตรูอัตโนมัติ ป้องกัน +6'},
+  launchpad:{n:'ฐานปล่อยจรวด',tech:'rocketry',cost:{metal:40,stone:40},solid:false,d:'ใช้ประกอบยานอวกาศ'},
+};
+const SHIP_COST = {metal:60, fuel:30, chip:10};
+const JOBS = {gather:'🪓 เก็บของป่า', hunt:'🏹 ล่าสัตว์', farm:'🌾 ชาวนา', mine:'⛏️ เหมือง', craft:'🔧 ช่าง', research:'📚 วิจัย', military:'🛡️ ทหาร'};
+
+/* ---------- เกมใหม่ ---------- */
+function newGame(){
+  S = {
+    v:1, time:70, mode:'ground', pid:'0,0,2', over:false,
+    player:{x:3*T+8, y:3*T+8, hp:40, food:85, dirx:1, diry:0, face:1, atkCd:0, hurt:0, inv:{food:3}, moving:false, anim:0},
+    iq:0, iqAcc:0, kp:0, ep:1, stage:0, traits:{str:0,sur:0,int:0,soc:0},
+    techs:{}, credits:0, karma:0,
+    world:{}, factions:{}, colonies:[], ship:null, waypoint:null,
+    known:{'0,0':1}, visited:{'0,0,2':1}, nextCid:1,
+    stats:{kills:0,discoveries:0,battles:0,wins:0,stars:1,extinct:0,first:{},deaths:0,built:0,planets:1},
+    log:[],
+  };
+  S.colonies.push(makeColony('ฝูงลิงบ้านเกิด', '0,0,2', 0, 0, 4));
+  addLog('🐒 คุณคือลิงตัวหนึ่งในฝูงบ้านเกิด... ลองเก็บหิน กิ่งไม้ แล้ว "ทดลอง" ผสมดูสิ', 'big', true);
+}
+function makeColony(name, pid, tx, ty, pop){
+  return {id:S.nextCid++, name, pid, tx, ty, pop, popF:pop, stock:{food:12}, stability:70, dead:false, founded:S.time,
+          jobs:{gather:Math.ceil(pop/2), hunt:Math.floor(pop/2), farm:0, mine:0, craft:0, research:0, military:0}, starving:false};
+}
+const curPlanet = ()=>planetById(S.pid);
+const stageInfo = ()=>STAGES[S.stage];
+const has = id=>!!S.techs[id];
+
+/* ---------- ค่าสถานะผู้เล่น (ปรับสมดุลวิวัฒนาการ/สายเลือกเล่นที่นี่) ---------- */
+function maxHp(){ return 40 + S.stage*15 + S.traits.str*4 + (has('medicine')?30:0); }
+function playerDmg(){ return 3 + S.traits.str*1.5 + (has('stonetool')?2:0) + (has('spear')?5:0) + (has('metaltools')?8:0) + (has('firearms')?6:0) + (has('laser')?14:0); }
+function armor(){ return Math.min(0.7, (has('clothing')?0.1:0) + (has('shields')?0.35:0) + S.traits.sur*0.02); }
+function gatherMul(){ return has('metaltools') ? 3 : has('stonetool') ? 2 : 1; }
+function weaponTier(){ return has('laser')?7 : has('firearms')?5 : has('metaltools')?3 : has('bow')?2 : has('spear')?1 : 0.4; }
+function ranged(){
+  if (has('laser'))    return {range:9*T, spd:420, col:'#ff3b6b', cd:0.32, dmgMul:1};
+  if (has('firearms')) return {range:8*T, spd:380, col:'#ffe08a', cd:0.45, dmgMul:1};
+  if (has('bow'))      return {range:6*T, spd:260, col:'#d8c08a', cd:0.6, dmgMul:0.8};
+  return null;
+}
+
+/* ---------- ความฉลาด / แต้มความรู้ / แต้มวิวัฒนาการ ---------- */
+function gainIQ(n, why){
+  const g = n * (1 + S.traits.int*0.12);
+  S.iq += g; S.kp += g; S.iqAcc += g;
+  while (S.iqAcc >= CFG.IQ_PER_EP){ S.iqAcc -= CFG.IQ_PER_EP; S.ep++; if (S.ep % 3 === 1) toast('🧬 ได้แต้มวิวัฒนาการ! (เปิด 🧬)', 'good'); }
+  if (why) floatText(S.player.x, S.player.y-26, `+${Math.round(g)} IQ`, '#9fd8ff');
+}
+function checkStage(){
+  const nx = STAGES[S.stage+1]; if (!nx) return;
+  if (S.iq >= nx.iq && (nx.req||[]).every(has)){
+    S.stage++; S.player.hp = maxHp();
+    addLog(`🧬 วิวัฒนาการ! คุณกลายเป็น "${nx.n}"`, 'big', true);
+    burst(S.player.x, S.player.y-10, '#ffe27a', 30);
+    const home = S.colonies[0]; if (home && !home.dead && S.stage === 2) home.name = 'เผ่าบ้านเกิด';
+    if (home && !home.dead && S.stage === 4) home.name = 'นครบ้านเกิด';
+  }
+}
+function raiseTrait(k){ const cost = S.traits[k]+1; if (S.traits[k] >= 10 || S.ep < cost) return;
+  S.ep -= cost; S.traits[k]++; toast(`🧬 พัฒนา ${TRAIT_INFO[k].n} → ระดับ ${S.traits[k]}`, 'good'); }
+const TRAIT_INFO = {
+  str:{n:'💪 พละกำลัง/การล่า', d:'ดาเมจ +1.5, HP +4, ทหารแกร่งขึ้น'},
+  sur:{n:'🌿 การเอาชีวิตรอด', d:'หิวช้าลง 6%, ทนอันตราย 7%, อาณานิคมผลิตอาหาร +3%'},
+  int:{n:'🧠 สติปัญญา/สำรวจ', d:'IQ/KP +12%, วิจัยเร็วขึ้น, สแกนดาวไกลขึ้น'},
+  soc:{n:'👑 สังคม/อำนาจ', d:'ราคาค้าขายดีขึ้น, ความสัมพันธ์ +, ประชากรโตเร็ว'},
+};
+
+/* ---------- ทรัพยากร: กระเป๋า + คลังอาณานิคมใกล้เคียง ---------- */
+function nearColony(rangeTiles = 14){
+  if (S.mode !== 'ground') return null;
+  const p = S.player; let best = null, bd = 1e18;
+  for (const c of S.colonies){ if (c.dead || c.pid !== S.pid) continue;
+    const dd = d2(p.x, p.y, c.tx*T+8, c.ty*T+8); if (dd < bd && dd < (rangeTiles*T)**2){ bd = dd; best = c; } }
+  return best;
+}
+function avail(r){ const c = nearColony(); return (S.player.inv[r]||0) + (c ? (c.stock[r]||0) : 0); }
+function canPay(cost){ for (const r in cost) if (avail(r) < cost[r]) return false; return true; }
+function pay(cost){ const c = nearColony();
+  for (const r in cost){ let need = cost[r]; const fromInv = Math.min(need, S.player.inv[r]||0);
+    S.player.inv[r] = (S.player.inv[r]||0) - fromInv; need -= fromInv; if (need > 0 && c) c.stock[r] -= need; } }
+function addInv(r, n){ S.player.inv[r] = (S.player.inv[r]||0) + n;
+  if (!S.stats.first[r]){ S.stats.first[r] = 1; gainIQ(8, true); addLog(`💡 ค้นพบสิ่งใหม่: ${RES_INFO[r].n}!`, 'good', true); } }
+const costHTML = cost=>Object.keys(cost).map(r=>`<span class="${avail(r)>=cost[r]?'':'bad'}">${icoHTML(r)}${cost[r]}</span>`).join(' ');
+
+/* ---------- การทดลอง (ลองผิดลองถูก) และวิจัย ---------- */
+function reqsMet(t){ return t.req.every(has); }
+function experiment(a, b){
+  if (S.mode !== 'ground'){ toast('ต้องอยู่บนพื้นดินเพื่อทดลอง'); return; }
+  const needA = a===b ? 2 : 1;
+  if ((S.player.inv[a]||0) < needA || (S.player.inv[b]||0) < 1){ toast('มีของในกระเป๋าไม่พอสำหรับทดลอง', 'bad'); return; }
+  S.player.inv[a] -= 1; S.player.inv[b] -= 1;
+  const tid = EXPERIMENTS[[a,b].sort().join('+')];
+  if (tid && !has(tid)){
+    const t = TECHS[tid];
+    if (reqsMet(t) && S.stage >= t.stage-1){ learn(tid, 'จากการทดลอง'); gainIQ(15, true); return; }
+    const miss = t.req.filter(x=>!has(x)).map(x=>TECHS[x].n);
+    toast(`🤔 เกิดบางอย่างขึ้น... แต่ยังเข้าใจไม่พอ ${miss.length?'(ต้องรู้: '+miss.join(', ')+')':'(ต้องวิวัฒนาการมากกว่านี้)'}`, 'bad');
+    gainIQ(3, true); return;
+  }
+  const fails = ['ไม่มีอะไรเกิดขึ้น...','มันแตกหัก! แต่คุณได้เรียนรู้','กลิ่นแปลกๆ... ลองอย่างอื่นดู','ไม่เข้ากันเลย'];
+  toast('🧪 ' + fails[Math.floor(Math.random()*fails.length)]); gainIQ(2, true);
+}
+function techKP(id){ const t = TECHS[id]; return Math.round(t.kp * (t.exp ? 1.3 : 1)); }
+function research(id){
+  const t = TECHS[id]; if (has(id) || !reqsMet(t) || S.stage < t.stage) return;
+  if (S.kp < techKP(id)){ toast('แต้มความรู้ (KP) ไม่พอ', 'bad'); return; }
+  if (!canPay(t.cost)){ toast('ทรัพยากรไม่พอ', 'bad'); return; }
+  S.kp -= techKP(id); pay(t.cost); learn(id, 'จากการวิจัย');
+}
+function learn(id, how){
+  S.techs[id] = 1; S.stats.discoveries++; const t = TECHS[id];
+  addLog(`🔬 ค้นพบ "${t.n}" ${how||''} — ${t.d}`, 'big', true);
+  S.iq += t.kp/6; S.iqAcc += t.kp/6;
+  if (S.mode==='ground') burst(S.player.x, S.player.y-12, '#9fd8ff', 24);
+}
+
+/* ---------- การเก็บของ / ต่อสู้บนพื้นดิน ---------- */
+function facingTile(){ const p = S.player;
+  const fx = Math.abs(p.dirx) >= Math.abs(p.diry) ? Math.sign(p.dirx)||1 : 0, fy = fx ? 0 : Math.sign(p.diry)||1;
+  return {tx:Math.floor(p.x/T)+fx, ty:Math.floor((p.y-4)/T)+fy}; }
+function doAction(){
+  const p = S.player; if (p.atkCd > 0) return;
+  // 1) เป้าหมายที่มีชีวิตใกล้ที่สุด
+  let best = null, bd = 1e18; const rg = ranged();
+  for (const e of RT.ents){ if (e.dead || e.kind === 'colonist') continue;
+    const dd = d2(p.x, p.y, e.x, e.y); const hostile = e.hostile || e.state === 'chase';
+    const lim = (rg && (hostile || e.kind==='animal')) ? rg.range : 26;
+    if (dd < lim*lim && dd < bd){ bd = dd; best = e; } }
+  if (best){
+    const dd = Math.sqrt(bd);
+    p.face = best.x < p.x ? -1 : 1;
+    if (dd > 26 && rg){ // ยิงระยะไกล
+      const a = Math.atan2(best.y-8-(p.y-10), best.x-p.x);
+      RT.proj.push({x:p.x, y:p.y-10, vx:Math.cos(a)*rg.spd, vy:Math.sin(a)*rg.spd, dmg:playerDmg()*rg.dmgMul, owner:'p', life:1.2, col:rg.col});
+      p.atkCd = rg.cd; return;
+    }
+    hitEntity(best, playerDmg()); p.atkCd = 0.42; swing(); return;
+  }
+  // 2) วัตถุ (ต้นไม้ หิน แร่) ข้างหน้าหรือใกล้ตัว
+  const ft = facingTile(); const cand = [[ft.tx,ft.ty]]; const ptx = Math.floor(p.x/T), pty = Math.floor((p.y-4)/T);
+  for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) cand.push([ptx+dx, pty+dy]);
+  for (const [tx,ty] of cand){ const o = objAt(tx,ty); if (!o) continue;
+    const info = OBJ_INFO[o];
+    if (info.need && !has(info.need)){ toast(`ต้องมีความรู้ "${TECHS[info.need].n}" ก่อน`, 'bad'); p.atkCd = 0.5; return; }
+    const key = tx+','+ty; RT.hitObj[key] = (RT.hitObj[key]||0) + gatherMul() + S.traits.str*0.2;
+    p.atkCd = 0.38; swing(); p.face = tx*T+8 < p.x ? -1 : 1;
+    for (let i=0;i<4;i++) RT.fx.push({x:tx*T+8, y:ty*T+10, vx:rand(-40,40), vy:rand(-60,-10), life:0.4, col: o==='rock'||o==='ore'?'#aaa':'#6b4', s:2});
+    if (RT.hitObj[key] >= info.hp){
+      delete RT.hitObj[key]; W(S.pid).harvested[key] = S.time;
+      const mul = (info.need ? 1 : gatherMul()) * (o==='ore'||o==='crystal'? Math.max(0.3, W(S.pid).ore) : 1);
+      for (const r in info.drop){ const n = Math.max(1, Math.round(info.drop[r]*mul)); addInv(r, n); floatText(tx*T+8, ty*T, `+${n} ${RES_INFO[r].n}`, '#fff'); }
+      if (info.regrow && (o==='tree'||o==='pine')) W(S.pid).flora = Math.max(0.05, W(S.pid).flora - CFG.FLORA_CUT);
+      if (o==='ore'||o==='crystal') W(S.pid).ore = Math.max(0.05, W(S.pid).ore - 0.004);
+      gainIQ(0.5);
+    }
+    return;
+  }
+  p.atkCd = 0.3; swing();
+}
+function swing(){ const p = S.player; RT.fx.push({x:p.x+p.face*12, y:p.y-10, vx:0, vy:0, life:0.12, col:'#fff', s:6, ring:1}); }
+function hitEntity(e, dmg){
+  dmg = dmg * rand(0.85, 1.15); e.hp -= dmg; e.flash = 0.12;
+  floatText(e.x, e.y-20, Math.round(dmg), '#ffd24a');
+  const a = Math.atan2(e.y-S.player.y, e.x-S.player.x); e.kx = Math.cos(a)*90; e.ky = Math.sin(a)*90;
+  for (let i=0;i<5;i++) RT.fx.push({x:e.x, y:e.y-8, vx:rand(-60,60), vy:rand(-80,0), life:0.35, col:'#d33', s:2});
+  if (e.kind === 'npc'){
+    const f = getFaction(e.fid);
+    if (!e.hostile){ f.relation -= 12; S.karma += 1; e.hostile = true; toast(`⚠️ คุณทำร้ายชาว ${f.name}! ความสัมพันธ์ลดลง`, 'bad'); }
+  } else if (e.kind === 'animal'){ if (e.beh !== 'prey') e.state = 'chase'; else e.state = 'flee'; e.provoked = true; }
+  if (e.hp <= 0) killEntity(e);
+}
+function killEntity(e){
+  e.dead = true; S.stats.kills++;
+  burst(e.x, e.y-8, '#a22', 14);
+  if (e.kind === 'animal'){
+    for (const r in e.drop){ const n = Math.max(1, Math.round(e.drop[r])); addInv(r, n); floatText(e.x, e.y-30, `+${n} ${RES_INFO[r].n}`, '#fff'); }
+    hurtFauna(S.pid, e.sp, CFG.HUNT_IMPACT); W(S.pid).kills++; gainIQ(2);
+  } else if (e.kind === 'npc'){
+    const f = getFaction(e.fid); f.relation -= 18; f.strength = Math.max(0, f.strength-1); f.pop = Math.max(1, f.pop-1); S.karma += 3;
+    addInv('food', 2); if (f.techLvl >= 3) addInv('metal', 1);
+    addLog(`⚔️ คุณสังหารนักรบเผ่า ${f.name} (ความสัมพันธ์ ${Math.round(f.relation)})`, 'bad');
+  }
+}
+function damagePlayer(n, src, raw){
+  const p = S.player; if (S.over) return;
+  if (!raw) n *= (1-armor());
+  p.hp -= n; if (!raw){ p.hurt = 0.25; RT.shake = 0.2; floatText(p.x, p.y-30, '-'+Math.round(n), '#ff6a6a'); }
+  if (p.hp <= 0) playerDie(src);
+}
+function eat(){
+  const p = S.player; if ((p.inv.food||0) < 1){ toast('ไม่มีอาหาร! ลองเก็บผลไม้จากพุ่มไม้หรือล่าสัตว์', 'bad'); return; }
+  if (p.food > 96){ toast('อิ่มแล้ว'); return; }
+  p.inv.food--; const cooked = S.mode==='ground' && nearStruct('campfire', 4);
+  p.food = Math.min(100, p.food + (cooked?32:20)); p.hp = Math.min(maxHp(), p.hp + (cooked?6:2));
+  floatText(p.x, p.y-30, cooked ? '🍖 อาหารสุก!' : '🍖 ง่ำ', '#ffd36b');
+}
+function nearStruct(type, r){ if (S.mode!=='ground') return null; const p = S.player;
+  for (const s of W(S.pid).structs) if (s.type === type && d2(p.x,p.y,s.tx*T+8,s.ty*T+8) < (r*T)**2) return s; return null; }
+
+/* ---------- การเอาชีวิตรอด (ความหิว อันตรายจากสภาพแวดล้อม) ---------- */
+function updateSurvival(dt){
+  const p = S.player, mh = maxHp();
+  const drain = CFG.FOOD_DRAIN * (1 - S.traits.sur*0.06) * (p.moving ? 1.15 : 0.9) * (S.mode==='space' ? 0.5 : 1);
+  p.food = Math.max(0, p.food - drain*dt);
+  if (p.food <= 0) damagePlayer(CFG.STARVE_DMG*dt, 'อดอาหาร', true);
+  else if (p.food > 40) p.hp = Math.min(mh, p.hp + CFG.HP_REGEN*(has('medicine')?2:1)*(nearStruct('campfire',4)?2.5:1)*dt);
+  if (S.mode !== 'ground') return;
+  const B = BIOMES[curPlanet().biome];
+  if (B.hazard){
+    let prot = has('spacesuit') ? 0.9 : 0;
+    if (!prot && has('clothing') && (B.hazard.t==='heat'||B.hazard.t==='cold')) prot = 0.4;
+    const dmg = B.hazard.dmg * (1-prot) * (1 - S.traits.sur*0.07);
+    if (dmg > 0.01) damagePlayer(dmg*dt, B.hazard.n, true);
+  }
+  if (tileAt(Math.floor(p.x/T), Math.floor((p.y-2)/T)) === 6) damagePlayer(8*dt*(has('spacesuit')?0.3:1), 'ลาวา', true);
+}
+
+/* ---------- ความตาย / เกิดใหม่ / Game Over ---------- */
+function playerDie(src){
+  const p = S.player; S.stats.deaths++;
+  const alive = S.colonies.filter(c=>!c.dead && c.pop > 0);
+  if (S.mode === 'space' && S.ship){ addLog(S.ship.hull <= 0 ? '💥 ยานอวกาศถูกทำลาย! ต้องสร้างใหม่' : '🛰️ ยานลอยหายไปในอวกาศพร้อมลูกเรือ', 'bad', true); S.ship = null; }
+  if (!alive.length){ gameOver(src); return; }
+  // เกิดใหม่ที่อาณานิคม (เป็นสมาชิกเผ่ารุ่นต่อไป) เสียของครึ่งหนึ่ง
+  const c = alive.find(c=>c.pid === S.pid) || alive[0];
+  for (const r in p.inv) p.inv[r] = Math.floor(p.inv[r]/2);
+  c.popF = Math.max(0, c.popF-1); c.pop = Math.floor(c.popF);
+  addLog(`💀 คุณตายจาก${src}... สมาชิกเผ่าคนใหม่จาก "${c.name}" สืบทอดความรู้ต่อ (ประชากร -1, ของหายครึ่งหนึ่ง)`, 'bad', true);
+  enterPlanet(c.pid, {tx:c.tx, ty:c.ty+2});
+  p.hp = maxHp()*0.7; p.food = 60;
+}
+function gameOver(src){
+  S.over = true; closePanel();
+  const st = S.stats;
+  document.getElementById('overText').innerHTML =
+    `<p>สาเหตุ: ${src} — ไม่มีอาณานิคมเหลือให้สืบทอดเผ่าพันธุ์อีกแล้ว</p>
+     <p>ขั้นสูงสุด: <b class="acc">${stageInfo().n}</b> • IQ ${Math.round(S.iq)} • เทคโนโลยี ${Object.keys(S.techs).length}<br>
+     เวลารอด ${Math.floor(S.time/CFG.DAY_LEN)} วัน • ดาวที่ไปเยือน ${st.planets} • ดาวฤกษ์ที่ค้นพบ ${st.stars}<br>
+     สังหาร ${st.kills} • สงคราม ${st.battles} (ชนะ ${st.wins}) • สูญพันธุ์ ${st.extinct} ชนิด</p>`;
+  document.getElementById('over').classList.remove('hidden');
+  try { localStorage.removeItem(CFG.SAVE_KEY); } catch(e){}
+}
+
+/* ---------- เข้าสู่ดาว (ลงจอด/เกิดใหม่) — เปลี่ยนฉากแบบไร้รอยต่อ ---------- */
+function enterPlanet(pid, at){
+  S.mode = 'ground'; S.pid = pid; RT.chunks.clear(); RT.ents = []; RT.proj = []; RT.pirates = []; RT.hitObj = {};
+  RT.tiles = null; rebuildStructIdx();
+  const P = curPlanet(); const spot = findLand(at ? at.tx : 0, at ? at.ty : 2);
+  S.player.x = spot.x*T+8; S.player.y = spot.y*T+12; RT.cam.x = S.player.x; RT.cam.y = S.player.y; RT.trans = 1;
+  for (const fid of P.factions) getFaction(fid);
+  if (!S.visited[pid]){ S.visited[pid] = 1; S.stats.planets++; gainIQ(25, true);
+    addLog(`🪐 ลงจอดบนดาวใหม่: ${P.name} (${BIOMES[P.biome].n}, อันตราย ${P.danger}/10)`, 'big', true);
+    if (BIOMES[P.biome].hazard && !has('spacesuit')) toast(`⚠️ สภาพแวดล้อม: ${BIOMES[P.biome].hazard.n}! ต้องมีชุดอวกาศ`, 'bad'); }
+}
+
+/* ---------- การบริหารอาณานิคม: จำลองทุกดาวพร้อมกันทุกวินาที (แม้ผู้เล่นอยู่ที่อื่น) ---------- */
+function countB(c){ const b = {}; for (const k in STRUCTS) b[k] = 0; b.pod = 0;
+  for (const s of W(c.pid).structs) if (s.cid === c.id) b[s.type] = (b[s.type]||0) + 1; return b; }
+function popCap(c, b){ return 4 + b.hut*4 + b.house*8 + b.pod*6 + (c.id===1?2:0); }
+function normalizeJobs(c){ let tot = 0; for (const j in c.jobs) tot += c.jobs[j];
+  while (tot > c.pop){ const k = Object.keys(c.jobs).filter(j=>c.jobs[j]>0).sort((a,b)=>c.jobs[b]-c.jobs[a])[0]; if (!k) break; c.jobs[k]--; tot--; } }
+function colonyDefense(c){ const b = countB(c);
+  return c.jobs.military*(1+weaponTier()*0.8)*(b.barracks?1.5:1)*(1+S.traits.str*0.05) + b.turret*6 + b.wall*0.6 + c.pop*0.25; }
+function tickColonies(){
+  for (const c of S.colonies){
+    if (c.dead) continue;
+    if (c.pop <= 0 && c.popF <= 0.5){ c.dead = true; addLog(`💀 อาณานิคม "${c.name}" ล่มสลาย`, 'bad', true); continue; }
+    const P = planetById(c.pid), w = W(c.pid), b = countB(c), B = BIOMES[P.biome];
+    normalizeJobs(c); const j = c.jobs, st = c.stability/100, eff = 0.35 + 0.65*st, s = c.stock;
+    const habit = has('terraform') ? Math.max(P.habit, 0.8) : P.habit;
+    const add = (r,n)=>{ s[r] = (s[r]||0) + n; };
+    // ไร่นา
+    const fw = Math.min(j.farm, b.farm*3);
+    add('food', (fw*0.15*(0.4+habit) + (j.farm-fw)*0.02) * eff * (1+S.traits.sur*0.03));
+    // ล่าสัตว์: ยิ่งสัตว์น้อยยิ่งได้น้อย และล่าไปเรื่อยๆ ทำให้สัตว์ลดลง (ผลกระทบระยะยาว)
+    if (P.fauna.length && j.hunt){ let avg = 0; for (const sp of P.fauna) avg += faunaLvl(c.pid, sp); avg /= P.fauna.length;
+      add('food', j.hunt*0.12*avg*eff); add('hide', j.hunt*0.012*avg*eff);
+      for (const sp of P.fauna) if (CREATURES[sp].beh !== 'territorial') hurtFauna(c.pid, sp, j.hunt*0.00022); }
+    // เก็บของป่า (ป่าเสื่อมลงช้าๆ)
+    add('wood', j.gather*0.05*w.flora*P.rich.wood*eff); add('stone', j.gather*0.04*eff*Math.max(.3,P.rich.stone)); add('fiber', j.gather*0.035*w.flora*eff);
+    add('food', j.gather*0.03*w.flora*P.rich.food*eff);
+    w.flora = Math.max(0.05, w.flora - j.gather*0.00004);
+    // เหมือง (แร่ของดาวหมดได้)
+    if (b.mine && has('mining')){ const mw = Math.min(j.mine, b.mine*4);
+      add('ore', mw*0.05*w.ore*P.rich.ore*eff); add('crystal', mw*0.008*w.ore*P.rich.crystal*eff);
+      if (has('oil')) add('fuel', mw*0.018*P.rich.fuel*eff); w.ore = Math.max(0.05, w.ore - mw*0.00002); }
+    // ช่าง: โรงหลอม/โรงงาน
+    const cw = Math.min(j.craft, (b.workshop + b.factory)*3);
+    if (cw && b.workshop){ const n = Math.min((s.ore||0)/2, cw*0.05*eff); s.ore -= n*2; add('metal', n); }
+    if (cw && b.factory){ const n = Math.min((s.metal||0)/2, (s.crystal||0)/0.5, cw*0.012*eff); s.metal -= n*2; s.crystal -= n*0.5; add('chip', n);
+      w.pollution = Math.min(1, w.pollution + b.factory*0.00012); }
+    // วิจัย
+    S.kp += j.research * (b.lab ? 0.06 : 0.015) * (1+S.traits.int*0.12) * (has('writing')?1.5:1) * eff;
+    // ตลาด
+    if (b.market) S.credits += b.market*0.015*c.pop*eff*(has('trade')?1.1:1);
+    // บริโภคอาหาร
+    s.food = (s.food||0) - c.pop*0.035 - j.military*0.02;
+    c.starving = s.food <= 0; if (s.food < 0) s.food = 0;
+    // ความเสถียร
+    const cap = popCap(c, b);
+    const atWar = P.factions.some(fid=>S.factions[fid] && S.factions[fid].atWar);
+    const target = 55 + S.traits.soc*2 + (b.market?6:0) + (b.campfire?4:0) + Math.min(10, b.hut+b.house) - w.pollution*40
+      - (c.starving?30:0) - (c.pop>cap?15:0) - (atWar?10:0) - (B.hazard && !has('spacesuit') ? 20 : 0) + (habit-0.5)*20;
+    c.stability = clamp(c.stability + (target - c.stability)*0.02, 0, 100);
+    // ประชากร
+    if (!c.starving && s.food > c.pop*1.5 && c.pop < cap) c.popF += 0.004*Math.max(2,c.pop)*(1+S.traits.soc*0.08)*(has('medicine')?1.5:1)*(0.3+habit*0.7);
+    else if (c.starving) c.popF -= 0.012*c.pop + 0.01;
+    if (c.stability < 12 && Math.random() < 0.012){ const lost = Math.max(1, Math.round(c.pop*0.1)); c.popF -= lost;
+      addLog(`🔥 จลาจลใน "${c.name}"! ประชากรหนีไป ${lost}`, 'bad', true); }
+    c.popF = Math.max(0, c.popF); c.pop = Math.floor(c.popF);
+    // ผู้ล่าหิวโหยเมื่อเหยื่อหมด → บุกหมู่บ้าน (ผลกระทบลูกโซ่จากการล่ามากเกินไป)
+    for (const pr in PREDATORS){ if (!P.fauna.includes(pr) || faunaLvl(c.pid, pr) <= 0) continue;
+      const prey = faunaLvl(c.pid, PREDATORS[pr]);
+      if (prey < 0.4 && Math.random() < (0.4-prey)*0.02){
+        if (colonyDefense(c) > 4 + P.danger*2){ addLog(`🐺 ${CREATURES[pr].n}หิวโหยบุก "${c.name}" แต่ถูกขับไล่`, ''); }
+        else { c.popF = Math.max(0, c.popF-1); s.food *= 0.8; addLog(`🐺 ${CREATURES[pr].n}หิวโหย (เหยื่อหมด) บุก "${c.name}"! ประชากร -1`, 'bad', true); }
+      } }
+  }
+}
+/* ระบบนิเวศฟื้นตัว (logistic) — มลพิษทำให้ฟื้นช้า */
+function tickEcology(){
+  for (const pid in S.world){ const w = S.world[pid], P = planetById(pid); if (!P) continue;
+    const eco = has('ecology') ? 2 : 1;
+    for (const sp of P.fauna){ if (w.extinct[sp]) continue; const v = w.fauna[sp] ?? 1;
+      w.fauna[sp] = Math.min(1.1, v + CFG.FAUNA_REGEN*v*(1-v)*(1-w.pollution)*eco); }
+    w.flora = Math.min(1, w.flora + CFG.FLORA_REGEN*w.flora*(1-w.flora)*(1-w.pollution*0.5)*eco*5);
+    w.pollution = Math.max(0, w.pollution - 0.0002*eco*(has('ecology')?3:1));
+  }
+}
+
+/* ---------- ยานอวกาศ ---------- */
+function shipStats(){ const s = S.ship, l = s.lvl;
+  return { maxHull:100+l.hull*50+(has('shields')?80:0), maxFuel:100+l.tank*60, speed:(150+l.engine*45)*(RT.warp?3:1),
+           dmg:8+l.gun*6+(has('laser')?12:0), cap:6+l.cargo*6 }; }
+const SHIP_UP = {
+  hull:{n:'เกราะตัวยาน',cost:l=>({metal:20+l*20, stone:10})},
+  tank:{n:'ถังเชื้อเพลิง',cost:l=>({metal:15+l*15, chip:1+l})},
+  engine:{n:'เครื่องยนต์',cost:l=>({metal:20+l*20, chip:2+l*2, crystal:l})},
+  gun:{n:'ปืนยาน',cost:l=>({metal:15+l*15, chip:2+l*2, crystal:l*2})},
+  cargo:{n:'ห้องโดยสาร',cost:l=>({metal:20+l*15, wood:20})},
+};
+function buildShip(){
+  if (S.ship){ toast('มียานอยู่แล้ว (สร้างได้ 1 ลำ)'); return; }
+  const lp = nearStruct('launchpad', 4); if (!lp){ toast('ต้องยืนใกล้ฐานปล่อยจรวด', 'bad'); return; }
+  if (!canPay(SHIP_COST)){ toast('ทรัพยากรไม่พอ', 'bad'); return; }
+  pay(SHIP_COST);
+  S.ship = {x:0,y:0,vx:0,vy:0,a:-Math.PI/2,hull:100,fuel:60,lvl:{hull:0,tank:0,engine:0,gun:0,cargo:0},colonists:0,troops:0,
+            landed:{pid:S.pid, tx:lp.tx, ty:lp.ty}, cd:0};
+  addLog('🚀 ประกอบยานอวกาศสำเร็จ! ยืนใกล้ยานแล้วกด 🤝 เพื่อขึ้นยาน', 'big', true); gainIQ(40, true);
+}
+function takeoff(){
+  const s = S.ship; if (!s) return;
+  if (s.fuel < 4){ toast('เชื้อเพลิงไม่พอ! (ต้องมี ≥4) — เติมที่แผงอาณานิคม/กระเป๋า', 'bad'); return; }
+  const P = curPlanet(), pos = planetPos(P);
+  s.x = pos.x; s.y = pos.y - P.radius - 26; s.vx = 0; s.vy = -40; s.a = -Math.PI/2; s.fuel -= 3; s.landed = null;
+  S.mode = 'space'; S.lastPid = S.pid; RT.ents = []; RT.proj = []; RT.trans = 1; rebuildStructIdx();
+  if (!S.stats.first.space){ S.stats.first.space = 1; gainIQ(60); addLog('🌌 ก้าวแรกสู่อวกาศ! เปิด 🌌 เพื่อดูแผนที่ดาวนับล้านดวง', 'big', true); }
+}
+function landOn(P){
+  const s = S.ship;
+  // หาจุดลงจอด: ใกล้อาณานิคมของเรา ไม่ก็จุดกำเนิด
+  const col = S.colonies.find(c=>!c.dead && c.pid === P.id);
+  enterPlanet(P.id, col ? {tx:col.tx+3, ty:col.ty+3} : {tx:0, ty:2});
+  const tx = Math.floor(S.player.x/T), ty = Math.floor(S.player.y/T);
+  s.landed = {pid:P.id, tx, ty}; s.vx = s.vy = 0; S.player.x += 20;
+  if (S.waypoint && S.waypoint.id === P.id){ S.waypoint = null; toast('🎯 ถึงจุดหมายแล้ว'); }
+}
+function refuel(){
+  const s = S.ship; if (!s) return; const st = shipStats(); const need = Math.ceil(st.maxFuel - s.fuel);
+  const n = Math.min(need, Math.floor(avail('fuel'))); if (n <= 0){ toast('ไม่มีเชื้อเพลิงในกระเป๋า/คลัง', 'bad'); return; }
+  pay({fuel:n}); s.fuel += n; toast(`⛽ เติมเชื้อเพลิง +${n}`, 'good');
+}
+function repairShip(){
+  const s = S.ship; if (!s) return; const st = shipStats(); const need = Math.ceil((st.maxHull - s.hull)/10);
+  const n = Math.min(need, Math.floor(avail('metal'))); if (n <= 0){ toast('ต้องใช้โลหะซ่อม', 'bad'); return; }
+  pay({metal:n}); s.hull = Math.min(st.maxHull, s.hull + n*10); toast(`🔧 ซ่อมยาน +${n*10}`, 'good');
+}
+function upgradeShip(k){ const s = S.ship, l = s.lvl[k], cost = SHIP_UP[k].cost(l);
+  if (l >= 6){ toast('อัปเกรดสูงสุดแล้ว'); return; }
+  if (!canPay(cost)){ toast('ทรัพยากรไม่พอ', 'bad'); return; } pay(cost); s.lvl[k]++;
+  if (k==='hull') s.hull += 50; toast(`⬆️ ${SHIP_UP[k].n} ระดับ ${s.lvl[k]}`, 'good'); gainIQ(5); }
+function loadPeople(c, kind, n){
+  const s = S.ship; if (!s) return; const st = shipStats(); const room = st.cap - s.colonists - s.troops;
+  if (kind === 'colonists'){ n = Math.min(n, room, c.pop - 1 - c.jobs.military); if (n <= 0){ toast('ไม่มีที่ว่าง/คนไม่พอ', 'bad'); return; }
+    c.popF -= n; c.pop = Math.floor(c.popF); s.colonists += n; normalizeJobs(c); toast(`👥 ผู้บุกเบิก ${n} คนขึ้นยาน`, 'good'); }
+  else { n = Math.min(n, room, c.jobs.military); if (n <= 0){ toast('ไม่มีทหาร/ที่ว่าง', 'bad'); return; }
+    c.jobs.military -= n; c.popF -= n; c.pop = Math.floor(c.popF); s.troops += n; toast(`🛡️ ทหาร ${n} นายขึ้นยาน`, 'good'); }
+}
+function unloadPeople(c){ const s = S.ship; const n = s.colonists + s.troops; if (!n) return;
+  c.popF += n; c.pop = Math.floor(c.popF); c.jobs.military += s.troops; s.colonists = 0; s.troops = 0; toast(`👥 ลงยาน ${n} คน เข้าร่วม "${c.name}"`, 'good'); }
+function foundColony(){
+  const s = S.ship, P = curPlanet();
+  if (!has('colonization')){ toast('ต้องค้นพบ "การตั้งอาณานิคม"', 'bad'); return; }
+  if (!s || !s.landed || s.landed.pid !== P.id){ toast('ยานต้องจอดอยู่บนดาวนี้', 'bad'); return; }
+  if (s.colonists < 3){ toast('ต้องมีผู้บุกเบิกบนยานอย่างน้อย 3 คน', 'bad'); return; }
+  if (nearColony(20)){ toast('ใกล้อาณานิคมอื่นเกินไป', 'bad'); return; }
+  const tx = Math.floor(S.player.x/T), ty = Math.floor(S.player.y/T) - 2;
+  const c = makeColony(`อาณานิคม ${P.name}`, P.id, tx, ty, s.colonists); c.popF = c.pop = s.colonists; s.colonists = 0;
+  c.stock.food = 20; c.jobs = {gather:1, hunt:0, farm:0, mine:0, craft:0, research:0, military:0}; c.jobs.gather = c.pop;
+  S.colonies.push(c);
+  const spot = findLand(tx, ty); W(P.id).structs.push({type:'pod', tx:spot.x, ty:spot.y, cid:c.id}); rebuildStructIdx();
+  addLog(`🏳️ ก่อตั้ง "${c.name}" ประชากร ${c.pop} คน!`, 'big', true); gainIQ(40, true);
+}
+function settleNew(c){ // ตั้งถิ่นฐานใหม่บนดาวเดียวกัน
+  if (!has('shelter')){ toast('ต้องรู้ "ที่พักพิง"', 'bad'); return; }
+  if (c.pop < 6){ toast('อาณานิคมต้นทางต้องมีประชากร ≥6', 'bad'); return; }
+  if (nearColony(20)){ toast('เดินออกไปให้ห่างอาณานิคมเดิม (>20 ช่อง) ก่อน', 'bad'); return; }
+  const tx = Math.floor(S.player.x/T), ty = Math.floor(S.player.y/T) - 2;
+  c.popF -= 3; c.pop = Math.floor(c.popF); normalizeJobs(c);
+  const nc = makeColony(`ถิ่นฐานที่ ${S.colonies.length+1}`, S.pid, tx, ty, 3); nc.jobs = {gather:2,hunt:1,farm:0,mine:0,craft:0,research:0,military:0};
+  S.colonies.push(nc); W(S.pid).structs.push({type:'campfire', tx, ty:ty+1, cid:nc.id}); rebuildStructIdx();
+  addLog(`🏕️ ตั้งถิ่นฐานใหม่ "${nc.name}"`, 'good', true);
+}
+function placeStruct(type){
+  const st = STRUCTS[type]; if (S.mode !== 'ground') return;
+  if (!has(st.tech)){ toast(`ต้องรู้ "${TECHS[st.tech].n}"`, 'bad'); return; }
+  if (!canPay(st.cost)){ toast('ทรัพยากรไม่พอ', 'bad'); return; }
+  const {tx, ty} = facingTile(); const t = tileAt(tx, ty);
+  if (t <= 1 || t === 6 || structAt(tx, ty)){ toast('วางตรงนี้ไม่ได้ (หันหน้าไปที่พื้นว่าง)', 'bad'); return; }
+  if (Math.floor(S.player.x/T) === tx && Math.floor((S.player.y-4)/T) === ty){ toast('ถอยออกจากจุดวางก่อน', 'bad'); return; }
+  pay(st.cost);
+  const c = nearColony(14);
+  W(S.pid).harvested[tx+','+ty] = -1e9; // เคลียร์วัตถุบนพื้น
+  W(S.pid).structs.push({type, tx, ty, cid:c ? c.id : 0}); rebuildStructIdx();
+  S.stats.built++; gainIQ(3, true); burst(tx*T+8, ty*T+10, '#dcb', 12);
+  toast(`🏗️ สร้าง ${st.n}${c ? ' ให้ "'+c.name+'"' : ' (นอกเขตอาณานิคม)'}`, 'good');
+}
+function demolish(){
+  const {tx, ty} = facingTile(); const s = structAt(tx, ty); if (!s){ toast('หันหน้าไปที่สิ่งก่อสร้างเพื่อรื้อ'); return; }
+  const w = W(S.pid); w.structs.splice(w.structs.indexOf(s), 1); rebuildStructIdx();
+  const cost = STRUCTS[s.type] ? STRUCTS[s.type].cost : {}; for (const r in cost) addInv(r, Math.floor(cost[r]/2));
+  toast('🔨 รื้อถอนแล้ว (ได้วัสดุคืนครึ่งหนึ่ง)');
+}
+
+/* =====================================================================================
+   4) TRADE, DIPLOMACY & WARFARE ENGINE
+   ===================================================================================== */
+/* ---------- สร้างเผ่า/อารยธรรม (ครั้งแรกที่พบ) ----------
+   ความสัมพันธ์เริ่มต้นของเผ่าต่างดาว ได้รับผลจาก "กรรม" (karma) ของผู้เล่น → ประวัติความรุนแรงบนโลกตามไปถึงอวกาศ */
+function getFaction(fid){
+  if (S.factions[fid]) return S.factions[fid];
+  let f;
+  if (fid.startsWith('earth')){
+    const idx = +fid.slice(5), P = getPlanet(0,0,2);
+    const names = ['เผ่าแม่น้ำ','เผ่าศิลา','เผ่าพงไพร'];
+    f = {id:fid, name:names[idx], pid:P.id, race:'tribal', hair:['#2a1a10','#6a3a1a','#111'][idx], techLvl:0.2+idx*0.2,
+         strength:6+idx*2, pop:12+idx*3, relation:5-idx*8, stock:{food:40,wood:30,stone:20,fiber:20,hide:10},
+         demand:{wood:1,stone:0.9,fiber:1,food:1.3,hide:1.2,ore:1.4,metal:1.8,crystal:1.5,fuel:1.2,chip:2}, village:P.villages[idx],
+         atWar:false, conquered:false, met:false, lastRaid:0, maxStr:8+idx*3};
+  } else {
+    const pid = fid.slice(2), P = planetById(pid), rnd = mulberry32(P.seed ^ 0x5a5a);
+    const techLvl = clamp(Math.floor(rnd()*6 + sectorDist(P)/250), 0, 9);
+    const strength = Math.round(10 + techLvl*6 + rnd()*20);
+    f = {id:fid, name:'อารยธรรม '+makeName(rnd,2), pid, race:'alien', techLvl, strength, maxStr:strength, pop:Math.round(30+rnd()*80),
+         relation:Math.round(rnd()*40 - 15 - S.karma*0.6 + S.traits.soc*3), stock:{}, demand:{}, village:P.villages[0],
+         atWar:false, conquered:false, met:false, lastRaid:0,
+         over:{m:hsl2hex(P.hue,55,55), M:hsl2hex(P.hue,55,35), u:hsl2hex((P.hue+180)%360,50,60), y:'#ffee55'}};
+    for (const r of RES){
+      const rich = P.rich[r] ?? (r==='metal'?P.rich.ore*0.5 : r==='chip'?techLvl*0.12 : r==='hide'?0.6 : 0.5);
+      f.stock[r] = Math.round(rich*rnd()*80 + (techLvl>=4 && (r==='metal'||r==='chip') ? 30 : 0));
+      f.demand[r] = clamp(0.6 + rnd()*1.0 + (rich < 0.3 ? 0.6 : 0), 0.4, 2.4);  // ขาดแคลน = ต้องการมาก
+    }
+  }
+  f.relation = clamp(f.relation, -100, 100);
+  S.factions[fid] = f; return f;
+}
+const relText = r=>r>=50?'<span class="good">พันธมิตร</span>':r>=15?'<span class="good">เป็นมิตร</span>':r>=-20?'เป็นกลาง':r>=-50?'<span class="bad">ตึงเครียด</span>':'<span class="bad">เป็นศัตรู</span>';
+function factionHostile(f){ return f.atWar || f.relation < -50; }
+
+/* ---------- จุดคำนวณราคา/อัตราแลกเปลี่ยน ----------
+   ราคา = มูลค่าพื้นฐาน × ความขาดแคลน(ตามสต็อกของเผ่า) × ความต้องการ × ความสัมพันธ์ × ระยะทาง × ทักษะสังคม */
+function tradeContext(f){
+  // ค้าขายตัวต่อตัว: อยู่บนดาวเดียวกันใกล้หมู่บ้าน / อยู่ในวงโคจรดาวนั้น / หรือค้าทางไกลด้วยเทคโนโลยีการทูต (แพงกว่า)
+  if (S.mode === 'ground' && S.pid === f.pid && f.village && d2(S.player.x,S.player.y,f.village.x*T,f.village.y*T) < (14*T)**2) return 'local';
+  if (S.mode === 'space' && RT.nearPlanet && RT.nearPlanet.id === f.pid && has('trade')) return 'orbit';
+  if (has('diplomacy') && f.met) return 'remote';
+  return null;
+}
+function priceOf(f, r, buying){
+  const base = RES_INFO[r].v, have = f.stock[r]||0;
+  const scarcity = clamp(40/(have+15), 0.45, 2.6);
+  const relMul = 1 + f.relation/250;
+  const distMul = 1 + Math.min(1.5, sectorDist(planetById(f.pid))/30)*0.3;   // ตลาดไกลบ้านจ่ายแพงกว่า
+  const soc = S.traits.soc*0.02 + (has('trade')?0.1:0);
+  const remote = tradeContext(f) === 'remote' ? 0.2 : 0;
+  if (buying) return Math.max(1, Math.round(base*scarcity*(2-relMul)*1.15*(1-soc)*(1+remote)));
+  return Math.max(1, Math.round(base*Math.min(scarcity,1.8)*f.demand[r]*relMul*0.85*distMul*(1+soc)*(1-remote)));
+}
+function tradeSell(fid, r, n){
+  const f = getFaction(fid); n = Math.min(n, Math.floor(avail(r))); if (n <= 0){ toast('ไม่มีของ', 'bad'); return; }
+  let total = 0; for (let i=0;i<n;i++){ total += priceOf(f, r, false); f.stock[r] = (f.stock[r]||0) + 1; }
+  pay({[r]:n}); S.credits += total; f.relation = Math.min(100, f.relation + 0.15*n); f.demand[r] = Math.max(0.3, f.demand[r]*0.995**n);
+  gainIQ(0.5); toast(`💱 ขาย ${RES_INFO[r].n} x${n} ได้ ${total} เครดิต`, 'good');
+}
+function tradeBuy(fid, r, n){
+  const f = getFaction(fid); n = Math.min(n, Math.floor(f.stock[r]||0)); if (n <= 0){ toast('เผ่านี้ไม่มีของนี้แล้ว', 'bad'); return; }
+  let total = 0, got = 0;
+  for (let i=0;i<n;i++){ const pr = priceOf(f, r, true); if (S.credits < total+pr) break; total += pr; got++; f.stock[r]--; }
+  if (!got){ toast('เครดิตไม่พอ', 'bad'); return; }
+  S.credits -= total; addInv(r, got); f.relation = Math.min(100, f.relation + 0.1*got);
+  toast(`💱 ซื้อ ${RES_INFO[r].n} x${got} จ่าย ${total} เครดิต`, 'good');
+}
+/* แลกเปลี่ยนเทคโนโลยี: ขายความรู้ให้เผ่าอื่น = ได้เงิน แต่พวกเขาแข็งแกร่งขึ้น (อาจย้อนกลับมาเป็นภัย) */
+function techOffers(f){ return Object.keys(TECHS).filter(id=>!has(id) && TECHS[id].tier <= f.techLvl && reqsMet(TECHS[id])).slice(0,3); }
+function techPrice(f, id){ return Math.round(TECHS[id].kp*2.2*(1.4 - f.relation/250)); }
+function buyTech(fid, id){ const f = getFaction(fid), pr = techPrice(f, id);
+  if (f.relation < 0){ toast('พวกเขาไม่ไว้ใจพอจะแบ่งความรู้', 'bad'); return; }
+  if (S.credits < pr){ toast('เครดิตไม่พอ', 'bad'); return; }
+  S.credits -= pr; learn(id, `จากการแลกเปลี่ยนกับ ${f.name}`); }
+function sellTech(fid){ const f = getFaction(fid); const myTier = Math.max(0, ...Object.keys(S.techs).map(id=>TECHS[id].tier));
+  if (myTier <= f.techLvl){ toast('พวกเขารู้มากกว่าหรือเท่ากับเราแล้ว'); return; }
+  const gain = Math.round(60 + f.techLvl*40); S.credits += gain; f.techLvl += 1; f.maxStr = Math.round(f.maxStr*1.15); f.relation = Math.min(100, f.relation+10);
+  addLog(`📜 ขายความรู้ให้ ${f.name} ได้ ${gain} เครดิต (พวกเขาก้าวหน้าขึ้น → แข็งแกร่งขึ้น)`, 'good', true); }
+
+/* ---------- การทูต ---------- */
+function giftFaction(fid, kind){
+  const f = getFaction(fid); const mul = (has('diplomacy')?1.5:1)*(1+S.traits.soc*0.05);
+  if (kind === 'food'){ if (avail('food') < 10){ toast('อาหารไม่พอ (10)', 'bad'); return; } pay({food:10}); f.stock.food = (f.stock.food||0)+10; f.relation += 5*mul; }
+  else { if (S.credits < 30){ toast('เครดิตไม่พอ (30)', 'bad'); return; } S.credits -= 30; f.relation += 7*mul; }
+  f.relation = Math.min(100, f.relation); toast(`🎁 ${f.name} พอใจ (ความสัมพันธ์ ${Math.round(f.relation)})`, 'good');
+}
+function threaten(fid){
+  const f = getFaction(fid), my = armyPower(f.pid).power, their = f.strength*(1+f.techLvl*0.6);
+  S.karma += 2;
+  if (my > their*1.3){ const tribute = Math.round(20 + f.techLvl*15); S.credits += tribute; f.relation -= 15;
+    addLog(`😠 ข่มขู่ ${f.name} สำเร็จ ได้บรรณาการ ${tribute} เครดิต (ความสัมพันธ์ลดลง)`, 'bad', true); }
+  else { f.relation -= 12; toast(`${f.name} หัวเราะเยาะคำขู่ของคุณ`, 'bad'); }
+  f.relation = clamp(f.relation, -100, 100);
+}
+function declareWar(fid){
+  const f = getFaction(fid); if (f.atWar) return;
+  f.atWar = true; f.relation = Math.min(f.relation, -60); S.karma += 5; f.warStart = S.time;
+  for (const k in S.factions){ const o = S.factions[k]; if (o !== f && !o.conquered) o.relation -= (o.pid === f.pid ? 6 : 2); }
+  addLog(`⚔️ ประกาศสงครามกับ ${f.name}! (เผ่าอื่นๆ ไว้ใจคุณน้อยลง)`, 'bad', true);
+}
+function proposePeace(fid){
+  const f = getFaction(fid); if (!f.atWar) return;
+  const weary = (S.time - (f.warStart||0))/120 + (1 - f.strength/Math.max(1,f.maxStr))*3;
+  const chance = clamp(0.15 + weary*0.15 + (has('diplomacy')?0.25:0) + S.traits.soc*0.03 + f.relation/300, 0.05, 0.95);
+  if (Math.random() < chance){ f.atWar = false; f.relation = -15; addLog(`🕊️ ${f.name} ยอมรับสันติภาพ`, 'good', true); }
+  else { f.relation -= 3; toast(`${f.name} ปฏิเสธการเจรจา (โอกาส ${Math.round(chance*100)}%)`, 'bad'); }
+}
+
+/* ---------- กองทัพ & สงคราม ---------- */
+function armyPower(pid){
+  let n = 0, bar = false;
+  for (const c of S.colonies) if (!c.dead && c.pid === pid){ n += c.jobs.military; if (countB(c).barracks) bar = true; }
+  const shipHere = S.ship && ((S.ship.landed && S.ship.landed.pid === pid) || (S.mode==='space' && RT.nearPlanet && RT.nearPlanet.id === pid));
+  if (shipHere) n += S.ship.troops;
+  const atk = (1 + weaponTier()*0.8 + S.traits.str*0.1) * (bar?1.5:1);
+  return {n, atk, bar, shipHere, power:n*atk + (S.mode==='ground' && S.pid===pid ? playerDmg()*0.5 : 0)};
+}
+function removeSoldiers(pid, n){
+  if (S.ship && S.ship.troops){ const k = Math.min(n, S.ship.troops); S.ship.troops -= k; n -= k; }
+  for (const c of S.colonies){ if (n <= 0) break; if (c.dead || c.pid !== pid) continue;
+    const k = Math.min(n, c.jobs.military); c.jobs.military -= k; c.popF -= k; c.pop = Math.floor(c.popF); n -= k; }
+}
+/* การรบแบบรอบ (Round-based) — ค่าโจมตี/ป้องกัน/HP ของกองกำลัง ความสูญเสีย ของรางวัล */
+function attackFaction(fid){
+  const f = getFaction(fid);
+  if (!f.atWar){ toast('ต้องประกาศสงครามก่อน', 'bad'); return; }
+  const army = armyPower(f.pid);
+  if (army.n < 1){ toast('ไม่มีทหารบนดาวนั้น — ฝึกทหารในอาณานิคม หรือขนทหารด้วยยาน', 'bad'); return; }
+  const A = {n:army.n, atk:army.atk, def:1 + armor()*3 + (has('shields')?1.5:0)};
+  const D = {n:Math.max(1, Math.round(f.strength)), atk:1 + f.techLvl*0.7, def:1 + f.techLvl*0.5};
+  const A0 = A.n, D0 = D.n, rounds = [];
+  for (let r=1; r<=10; r++){
+    const dmgA = A.n*A.atk*rand(0.7,1.3) + (S.mode==='ground'&&S.pid===f.pid ? playerDmg()*0.4 : 0);
+    const dmgD = D.n*D.atk*rand(0.7,1.3);
+    const kD = Math.min(D.n, Math.floor(dmgA/(D.def*4) + Math.random()));
+    const kA = Math.min(A.n, Math.floor(dmgD/(A.def*4) + Math.random()));
+    D.n -= kD; A.n -= kA; rounds.push({r, a:A.n, d:D.n, kA, kD});
+    if (A.n <= 0 || D.n <= 0) break;
+  }
+  const win = D.n <= 0 || (A.n > 0 && A.n*A.atk > D.n*D.atk*1.3);
+  const lostA = A0 - A.n, lostD = D0 - D.n;
+  removeSoldiers(f.pid, lostA); S.stats.battles++;
+  f.strength = Math.max(0, D.n); f.pop = Math.max(0, Math.round(f.pop - lostD*0.6)); S.karma += 3;
+  let loot = {}, credits = 0;
+  if (win){
+    S.stats.wins++;
+    for (const r in f.stock){ const k = Math.floor((f.stock[r]||0)*0.4); if (k > 0){ loot[r] = k; f.stock[r] -= k; } }
+    credits = Math.round(40 + f.techLvl*30); S.credits += credits;
+    const col = S.colonies.find(c=>!c.dead && c.pid === f.pid);
+    for (const r in loot){ if (col) col.stock[r] = (col.stock[r]||0) + loot[r]; else addInv(r, loot[r]); }
+    f.relation = Math.max(-100, f.relation - 10);
+  } else f.relation = Math.max(-100, f.relation - 4);
+  if (S.mode === 'ground' && S.pid === f.pid && f.village) for (let i=0;i<6;i++) explosion(f.village.x*T + rand(-50,50), f.village.y*T + rand(-50,50));
+  const result = {fid, rounds, win, lostA, lostD, loot, credits, A0, D0, conquered:false};
+  if (win && f.strength <= 0) { conquer(f); result.conquered = true; }
+  addLog(`${win?'🏆 ชนะ':'💀 แพ้'}ศึกกับ ${f.name}: เสียทหาร ${lostA} / ศัตรูเสีย ${lostD}${credits?` • ได้ ${credits} เครดิต`:''}`, win?'good':'bad', true);
+  RT.battleAnim = {res:result, shown:0, t:0};
+  return result;
+}
+function conquer(f){
+  f.conquered = true; f.atWar = false; S.karma += 10;
+  const v = f.village || {x:0,y:0};
+  const c = makeColony(`${f.name} (ยึดครอง)`, f.pid, v.x, v.y, Math.max(3, Math.floor(f.pop*0.4)));
+  c.stability = 25; for (const r in f.stock) c.stock[r] = (c.stock[r]||0) + Math.floor(f.stock[r]||0);
+  c.jobs = {gather:Math.ceil(c.pop/2), hunt:0, farm:Math.floor(c.pop/2), mine:0, craft:0, research:0, military:0};
+  S.colonies.push(c);
+  for (const k in S.factions) if (S.factions[k] !== f && !S.factions[k].conquered) S.factions[k].relation -= 8;
+  addLog(`🏴 ยึดครอง ${f.name} สำเร็จ! กลายเป็นอาณานิคมของคุณ (เผ่าอื่นหวาดกลัว)`, 'big', true);
+}
+/* ---------- เผ่า AI: เติบโต วิวัฒนาการ และบุกโจมตีเมื่อเป็นศัตรู ---------- */
+function tickFactions(){
+  for (const fid in S.factions){
+    const f = S.factions[fid]; if (f.conquered) continue;
+    // เผ่าบนโลกวิวัฒนาการไปพร้อมกับเรา (แข่งขันกัน)
+    if (fid.startsWith('earth') && f.techLvl < 5) { f.techLvl += 0.0012; f.maxStr = Math.max(f.maxStr, 8 + f.techLvl*5); }
+    f.strength = Math.min(f.maxStr, f.strength + 0.004*f.maxStr);
+    for (const r in f.stock) f.stock[r] = Math.max(0, f.stock[r] + (Math.random()<0.05 ? 1 : 0));
+    if (!f.atWar) f.relation += (0 - f.relation)*0.0008;
+    // ความตึงเครียด → อาจประกาศสงครามเอง (ผลจากกรรมของผู้เล่น)
+    if (!f.atWar && f.relation < -70 && Math.random() < 0.004){ f.atWar = true; f.warStart = S.time; addLog(`⚠️ ${f.name} ประกาศสงครามกับคุณ!`, 'bad', true); }
+    // การบุกโจมตี
+    if (f.atWar && S.time - f.lastRaid > 45 && Math.random() < 0.035){
+      const targets = S.colonies.filter(c=>!c.dead && (c.pid === f.pid || f.techLvl >= 7));
+      if (!targets.length) continue;
+      f.lastRaid = S.time; raidColony(f, targets[Math.floor(Math.random()*targets.length)]);
+    }
+  }
+}
+function raidColony(f, c){
+  const atk = Math.max(1, f.strength*0.45*(1+f.techLvl*0.4)), def = colonyDefense(c);
+  const local = S.mode === 'ground' && S.pid === c.pid && d2(S.player.x,S.player.y,c.tx*T,c.ty*T) < (30*T)**2;
+  if (local){ // ผู้เล่นอยู่ใกล้ → ศัตรูปรากฏจริงให้สู้
+    for (let i=0;i<Math.min(6, 2+Math.round(f.techLvl/2)); i++) spawnNPC(f, c.tx*T + rand(-160,160), c.ty*T + rand(120,200), true);
+    toast(`🚨 ${f.name} บุก "${c.name}"! ช่วยป้องกัน!`, 'bad');
+  }
+  if (def >= atk){ f.strength = Math.max(0, f.strength - atk*0.25); const lost = Math.min(c.jobs.military, Math.floor(Math.random()*2));
+    c.jobs.military -= lost; c.popF -= lost; addLog(`🛡️ "${c.name}" ป้องกันการบุกของ ${f.name} สำเร็จ (ทหารเสีย ${lost})`, 'good', true); }
+  else { const lost = Math.max(1, Math.round(c.pop*rand(0.1,0.25))); c.popF -= lost; c.pop = Math.floor(c.popF);
+    for (const r in c.stock) c.stock[r] *= 0.7; c.stability -= 15; c.jobs.military = Math.max(0, c.jobs.military-2);
+    f.strength = Math.max(0, f.strength - atk*0.1);
+    addLog(`🔥 ${f.name} บุกปล้น "${c.name}"! ประชากร -${lost} คลังถูกปล้น 30%`, 'bad', true); }
+}
+
+/* =====================================================================================
+   5) INPUT, MOBILE TOUCH CONTROLS & TABBED UI
+   ===================================================================================== */
+const $ = id=>document.getElementById(id);
+const IN = {jx:0, jy:0, a:false, keys:{}};
+let joyId = null, joyCX = 0, joyCY = 0;
+const JOY_R = 52;   // รัศมีจอยสติ๊ก (ปรับความไวที่นี่)
+const cvs = $('game');
+/* ---- จอยสติ๊กแบบลอย: แตะตรงไหนก็ได้ครึ่งซ้ายของจอ ---- */
+cvs.addEventListener('pointerdown', e=>{
+  if (!S || S.over || panelOpen()) return;
+  if (e.clientX < innerWidth*0.5 && joyId === null){
+    joyId = e.pointerId; joyCX = e.clientX; joyCY = e.clientY;
+    const j = $('joy'); j.style.left = (joyCX-62)+'px'; j.style.top = (joyCY-62)+'px'; j.style.bottom = 'auto';
+    try { cvs.setPointerCapture(e.pointerId); } catch(_){}
+  } else if (e.clientX >= innerWidth*0.5){ IN.a = true; setTimeout(()=>IN.a = false, 120); }  // แตะจอขวา = ตี
+  e.preventDefault();
+});
+window.addEventListener('pointermove', e=>{
+  if (e.pointerId !== joyId) return;
+  let dx = e.clientX-joyCX, dy = e.clientY-joyCY; const m = Math.hypot(dx,dy);
+  if (m > JOY_R){ dx *= JOY_R/m; dy *= JOY_R/m; }
+  IN.jx = dx/JOY_R; IN.jy = dy/JOY_R; $('joyKnob').style.transform = `translate(${dx}px,${dy}px)`;
+});
+function joyEnd(e){ if (e.pointerId !== joyId) return; joyId = null; IN.jx = IN.jy = 0; $('joyKnob').style.transform = '';
+  const j = $('joy'); j.style.left = ''; j.style.top = ''; j.style.bottom = ''; }
+window.addEventListener('pointerup', joyEnd); window.addEventListener('pointercancel', joyEnd);
+/* ---- ปุ่มแอ็กชัน ---- */
+function holdBtn(id, on, off){ const b = $(id);
+  b.addEventListener('pointerdown', e=>{ e.preventDefault(); e.stopPropagation(); b.classList.add('pressed'); on(); });
+  const up = ()=>{ b.classList.remove('pressed'); if (off) off(); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up); }
+holdBtn('btnA', ()=>IN.a = true, ()=>IN.a = false);
+holdBtn('btnB', ()=>contextAction());
+holdBtn('btnEat', ()=>eat());
+holdBtn('btnBuild', ()=>openPanel('build'));
+holdBtn('btnWarp', ()=>{ RT.warp = !RT.warp; toast(RT.warp ? '🌀 วาร์ปไดรฟ์: เปิด' : 'วาร์ปไดรฟ์: ปิด'); });
+$('zin').onclick = ()=>zoomStep(1); $('zout').onclick = ()=>zoomStep(-1);
+document.querySelectorAll('#menu .mb').forEach(b=>b.addEventListener('click', ()=>openPanel(b.dataset.tab)));
+/* ---- คีย์บอร์ด (สำหรับทดสอบบนคอม) ---- */
+window.addEventListener('keydown', e=>{
+  if (!S || S.over) return; const k = e.key.toLowerCase(); IN.keys[k] = true;
+  if (k === 'escape'){ closePanel(); return; }
+  if (panelOpen()) return;
+  if (k === ' ' || k === 'j') IN.a = true;
+  if (k === 'e' || k === 'k') contextAction();
+  if (k === 'f') eat();
+  if (k === 'b') openPanel('build');
+  if (k === '+' || k === '=') zoomStep(1);
+  if (k === '-') zoomStep(-1);
+  if (k === 'q' && has('warp')) RT.warp = !RT.warp;
+  const n = parseInt(k); if (n >= 1 && n <= 8) openPanel(TABS[n-1][0]);
+});
+window.addEventListener('keyup', e=>{ const k = e.key.toLowerCase(); IN.keys[k] = false; if (k === ' ' || k === 'j') IN.a = false; });
+window.addEventListener('blur', ()=>{ IN.keys = {}; IN.a = false; });
+function moveVec(){
+  let x = IN.jx, y = IN.jy; const K = IN.keys;
+  if (K['a']||K['arrowleft']) x -= 1; if (K['d']||K['arrowright']) x += 1; if (K['w']||K['arrowup']) y -= 1; if (K['s']||K['arrowdown']) y += 1;
+  const m = Math.hypot(x,y); if (m > 1){ x /= m; y /= m; } return {x, y, m:Math.min(1,m)};
+}
+const view = {gz:2, sz:3};
+function zoomStep(d){ if (S.mode === 'ground') view.gz = clamp(view.gz+d, 0, CFG.GROUND_ZOOMS.length-1); else view.sz = clamp(view.sz+d, 0, CFG.SPACE_ZOOMS.length-1); }
+
+/* ---------- ปุ่มโต้ตอบตามบริบท ---------- */
+function contextInfo(){
+  if (!S) return {label:'โต้ตอบ'};
+  if (S.mode === 'space'){
+    if (RT.nearPlanet) return {label:'ลงจอด', ico:'🛬', fn:()=>landOn(RT.nearPlanet)};
+    return {label:'แผนที่', ico:'🌌', fn:()=>openPanel('map')};
+  }
+  const p = S.player, s = S.ship;
+  if (s && s.landed && s.landed.pid === S.pid && d2(p.x,p.y,s.landed.tx*T+8,s.landed.ty*T) < (2.6*T)**2) return {label:'ขึ้นยาน', ico:'🚀', fn:takeoff};
+  const P = curPlanet();
+  for (const fid of P.factions){ const f = getFaction(fid); if (f.conquered || !f.village) continue;
+    if (d2(p.x,p.y,f.village.x*T,f.village.y*T) < (10*T)**2) return {label:'เผ่า', ico:'🤝', fn:()=>{ f.met = true; UI.fid = fid; openPanel(has('language')?'trade':'war'); }}; }
+  const c = nearColony(6); if (c) return {label:'อาณานิคม', ico:'🏘️', fn:()=>{ UI.cid = c.id; openPanel('colony'); }};
+  if (has('fire') && !nearStruct('campfire', 8)) return {label:'ทดลอง', ico:'🧪', fn:()=>openPanel('tech')};
+  return {label:'ทดลอง', ico:'🧪', fn:()=>openPanel('tech')};
+}
+function contextAction(){ if (!S || S.over) return; const c = contextInfo(); if (c.fn) c.fn(); }
+
+/* ---------- ข้อความแจ้งเตือน / บันทึกเหตุการณ์ ---------- */
+function toast(msg, cls){ const el = document.createElement('div'); el.className = 'toast '+(cls||''); el.innerHTML = msg;
+  const box = $('toasts'); box.appendChild(el); while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(()=>el.remove(), cls === 'big' ? 4200 : 2800); }
+function addLog(msg, cls, show){ S.log.unshift({t:S.time, m:msg, c:cls||''}); if (S.log.length > 60) S.log.length = 60; if (show) toast(msg, cls); }
+
+/* ---------- หน้าต่างแท็บ ---------- */
+const TABS = [['evo','🧬 วิวัฒนาการ'],['tech','🔬 ค้นพบ'],['build','🏗️ สร้าง'],['colony','🏘️ อาณานิคม'],
+              ['map','🌌 จักรวาล'],['trade','💱 ค้าขาย'],['war','⚔️ การทูต/สงคราม'],['inv','🎒 กระเป๋า/โลก']];
+const UI = {tab:null, cid:null, fid:null, expA:'stone', expB:'wood', mapR:8, mapC:null, mapSel:null};
+const panelOpen = ()=>!$('panel').classList.contains('hidden');
+function openPanel(tab){ if (!S || S.over) return; UI.tab = tab; $('panel').classList.remove('hidden'); IN.a = false; renderPanel(); }
+function closePanel(){ $('panel').classList.add('hidden'); UI.tab = null; }
+$('pclose').onclick = closePanel;
+$('tabs').addEventListener('click', e=>{ const t = e.target.closest('[data-t]'); if (t){ UI.tab = t.dataset.t; renderPanel(); $('pbody').scrollTop = 0; } });
+$('pbody').addEventListener('click', e=>{
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const fn = ACT[el.dataset.act]; if (fn){ fn(el.dataset.a, el.dataset.b); if (UI.tab) renderPanel(); }
+});
+const btn = (act, label, a='', b='', cls='', dis=false)=>`<button class="btn ${cls}" data-act="${act}" data-a="${a}" data-b="${b}" ${dis?'disabled':''}>${label}</button>`;
+const pbar = (v, col)=>`<div class="pbar"><i style="width:${clamp(v,0,1)*100}%;background:${col}"></i></div>`;
+const ACT = {
+  trait:k=>raiseTrait(k),
+  expA:r=>UI.expA = r, expB:r=>UI.expB = r,
+  exp:()=>experiment(UI.expA, UI.expB),
+  research:id=>research(id),
+  build:t=>{ closePanel(); placeStruct(t); },
+  ship:()=>{ buildShip(); },
+  demolish:()=>{ closePanel(); demolish(); },
+  selC:id=>UI.cid = +id,
+  job:(j,d)=>{ const c = S.colonies.find(c=>c.id === UI.cid); if (!c) return; d = +d;
+    let tot = 0; for (const k in c.jobs) tot += c.jobs[k];
+    if (d > 0 && tot >= c.pop) { const idle = Object.keys(c.jobs).find(k=>k!==j && c.jobs[k]>0 && k==='gather') || Object.keys(c.jobs).find(k=>k!==j && c.jobs[k]>0); if (!idle) return; c.jobs[idle]--; }
+    c.jobs[j] = Math.max(0, c.jobs[j]+d); },
+  dep:r=>{ const c = nearColony(); if (!c) return; const list = r ? [r] : RES; for (const k of list){ const n = Math.floor(S.player.inv[k]||0); if (k==='food' && !r){ const keep = Math.min(n,5); c.stock.food = (c.stock.food||0)+(n-keep); S.player.inv.food = keep; continue; } c.stock[k] = (c.stock[k]||0)+n; S.player.inv[k] -= n; } toast('📦 ฝากเข้าคลังแล้ว','good'); },
+  wd:r=>{ const c = nearColony(); if (!c) return; const n = Math.min(10, Math.floor(c.stock[r]||0)); c.stock[r] -= n; S.player.inv[r] = (S.player.inv[r]||0)+n; },
+  settle:()=>{ const c = S.colonies.find(c=>c.id === UI.cid); if (c) settleNew(c); },
+  load:(k)=>{ const c = nearColony(); if (c) loadPeople(c, k, 3); },
+  unload:()=>{ const c = nearColony(); if (c) unloadPeople(c); },
+  found:()=>{ closePanel(); foundColony(); },
+  refuel:()=>refuel(), repair:()=>repairShip(), up:k=>upgradeShip(k),
+  selF:fid=>UI.fid = fid,
+  sell:(r,n)=>tradeSell(UI.fid, r, +n), buy:(r,n)=>tradeBuy(UI.fid, r, +n),
+  buyTech:id=>buyTech(UI.fid, id), sellTech:()=>sellTech(UI.fid),
+  gift:k=>giftFaction(UI.fid, k), threat:()=>threaten(UI.fid), war:()=>declareWar(UI.fid), peace:()=>proposePeace(UI.fid),
+  attack:()=>attackFaction(UI.fid),
+  mapR:d=>{ UI.mapR = clamp(UI.mapR*(+d>0?0.5:2), 2, 64); },
+  mapHome:()=>{ UI.mapC = null; UI.mapSel = null; },
+  wp:id=>{ S.waypoint = {id}; toast('🎯 ตั้งจุดหมายแล้ว — ลูกศรสีเหลืองจะนำทาง', 'good'); },
+  findHab:()=>findHabitable(),
+  save:()=>{ saveGame(); toast('💾 บันทึกแล้ว', 'good'); },
+  reset:()=>{ if (confirm('ลบเซฟและเริ่มใหม่?')){ try{localStorage.removeItem(CFG.SAVE_KEY);}catch(e){} location.reload(); } },
+};
+function renderPanel(){
+  if (!UI.tab) return;
+  $('tabs').innerHTML = TABS.map(([k,n])=>`<button class="tab ${k===UI.tab?'on':''}" data-t="${k}">${n}</button>`).join('');
+  const fn = {evo:uiEvo, tech:uiTech, build:uiBuild, colony:uiColony, map:uiMap, trade:uiTrade, war:uiWar, inv:uiInv}[UI.tab];
+  const st = $('pbody').scrollTop; $('pbody').innerHTML = fn(); $('pbody').scrollTop = st;
+  if (UI.tab === 'map') drawMap();
+  if (UI.tab === 'war' && RT.battleAnim) animateBattle();
+}
+/* ---- แท็บวิวัฒนาการ ---- */
+function uiEvo(){
+  const nx = STAGES[S.stage+1];
+  let h = `<div class="card"><h3>🧬 ${stageInfo().n}</h3>
+    <div class="row"><canvas id="pv" width="1" height="1" style="display:none"></canvas>
+    <img src="${getPlayerSprite().toDataURL()}" style="width:54px;image-rendering:pixelated">
+    <div>ความฉลาด (IQ): <b>${Math.round(S.iq)}</b><br>แต้มความรู้ (KP): <b>${Math.round(S.kp)}</b><br>แต้มวิวัฒนาการ (EP): <b class="acc">${S.ep}</b></div></div>`;
+  if (nx){ h += `<div class="muted" style="margin-top:6px">ขั้นถัดไป: <b>${nx.n}</b> — ต้องการ IQ ${nx.iq} ${nx.req?'+ ความรู้: '+nx.req.map(r=>`<span class="${has(r)?'good':'bad'}">${TECHS[r].n}</span>`).join(', '):''}</div>${pbar(S.iq/nx.iq,'#9fd8ff')}`; }
+  else h += `<div class="good">ถึงจุดสูงสุดของวิวัฒนาการแล้ว — จักรวาลรอคุณอยู่</div>`;
+  h += `</div><div class="card"><h3>เลือกทิศทางวิวัฒนาการ (ไม่มีสูตรตายตัว)</h3><div class="grid">`;
+  for (const k in TRAIT_INFO){ const lv = S.traits[k];
+    h += `<div class="card" style="margin:0"><b>${TRAIT_INFO[k].n}</b> <span class="acc">Lv ${lv}/10</span><div class="muted">${TRAIT_INFO[k].d}</div>${pbar(lv/10,'#ffcc4d')}
+      ${btn('trait', `พัฒนา (${lv+1} EP)`, k, '', 'g', S.ep < lv+1 || lv >= 10)}</div>`; }
+  h += `</div><div class="muted" style="margin-top:6px">ได้ EP ทุกๆ ${CFG.IQ_PER_EP} IQ — IQ ได้จากการเก็บของใหม่ ล่า ทดลอง สร้าง สำรวจ และค้าขาย</div></div>`;
+  return h;
+}
+/* ---- แท็บค้นพบ/เทคโนโลยี ---- */
+function uiTech(){
+  const inv = S.player.inv;
+  const opt = (sel, act)=>RES.map(r=>`<button class="btn s ${sel===r?'y':''}" data-act="${act}" data-a="${r}">${icoHTML(r)}${Math.floor(inv[r]||0)}</button>`).join('');
+  let h = `<div class="card"><h3>🧪 ทดลองผสม (ลองผิดลองถูก)</h3><div class="muted">เลือกของ 2 อย่างจากกระเป๋ามาลองผสม ถ้าถูกต้องจะค้นพบความรู้ใหม่ทันที (ถูกกว่าวิจัย)</div>
+    <div style="margin:4px 0">ชิ้นที่ 1:</div><div class="row">${opt(UI.expA,'expA')}</div>
+    <div style="margin:4px 0">ชิ้นที่ 2:</div><div class="row">${opt(UI.expB,'expB')}</div>
+    <div class="row" style="margin-top:6px">${btn('exp', `🧪 ทดลอง ${RES_INFO[UI.expA].n} + ${RES_INFO[UI.expB].n}`, '', '', 'g')}</div>`;
+  const hints = Object.keys(TECHS).filter(id=>TECHS[id].exp && !has(id) && reqsMet(TECHS[id]) && S.stage >= TECHS[id].stage-1);
+  if (hints.length) h += `<div class="muted" style="margin-top:6px">💭 สัญชาตญาณบอกว่า... ${hints.map(id=>`"${TECHS[id].n}" อาจเกิดจากการผสม ${RES_INFO[TECHS[id].exp[0]].n} กับ ???`).join(' • ')}</div>`;
+  h += `</div><div class="card"><h3>🔬 วิจัย (KP: ${Math.round(S.kp)})</h3>`;
+  for (const br of ['S','H','T','P']){
+    h += `<div style="margin:6px 0 3px"><b>${BR_NAME[br]}</b></div><div class="grid">`;
+    for (const id in TECHS){ const t = TECHS[id]; if (t.br !== br) continue;
+      const ok = has(id), can = !ok && reqsMet(t) && S.stage >= t.stage;
+      h += `<div class="card" style="margin:0;${ok?'border-color:#2f6b3a':''}"><b class="${ok?'good':''}">${ok?'✅ ':''}${t.n}</b><div class="muted">${t.d}</div>`;
+      if (!ok){ h += `<div class="muted">ต้องการ: ${t.req.map(r=>`<span class="${has(r)?'good':'bad'}">${TECHS[r].n}</span>`).join(', ')||'-'} • ขั้น: <span class="${S.stage>=t.stage?'good':'bad'}">${STAGES[t.stage].n}</span></div>
+        <div class="muted">${techKP(id)} KP • ${costHTML(t.cost)}</div>${btn('research','วิจัย',id,'','g',!can || S.kp < techKP(id) || !canPay(t.cost))}`; }
+      h += `</div>`; }
+    h += `</div>`;
+  }
+  const ready = spaceReadiness();
+  h += `</div><div class="card"><h3>🚀 ความพร้อมสู่อวกาศ: ${Math.round(ready*100)}%</h3>${pbar(ready,'#5bd16a')}<div class="muted">ขึ้นกับเทคโนโลยี แร่คงเหลือบนโลก ความเสถียรของบ้านเกิด และคลังทรัพยากร — การใช้ทรัพยากรสิ้นเปลืองตั้งแต่ต้นทำให้ไปอวกาศยากขึ้น</div></div>`;
+  return h;
+}
+function spaceReadiness(){
+  const home = S.colonies.find(c=>!c.dead && c.pid === '0,0,2'); const w = W('0,0,2');
+  const tech = ['smelting','engineering','electricity','oil','rocketry'].filter(has).length/5;
+  const stock = home ? Math.min(1, ((home.stock.metal||0)+(home.stock.fuel||0)*2+(home.stock.chip||0)*5)/200) : 0;
+  return clamp(tech*0.5 + stock*0.2 + w.ore*0.15 + (home ? home.stability/100*0.15 : 0), 0, 1);
+}
+/* ---- แท็บสร้าง ---- */
+function uiBuild(){
+  if (S.mode !== 'ground') return `<div class="card">ต้องอยู่บนพื้นดาวเพื่อสร้างสิ่งก่อสร้าง</div>`;
+  const c = nearColony();
+  let h = `<div class="card"><div class="muted">วางสิ่งก่อสร้างช่องข้างหน้าตัวละคร (หันหน้าด้วยจอยก่อน) • ${c ? `อยู่ในเขต <b>${c.name}</b> (ใช้คลังอาณานิคมได้)` : 'อยู่นอกเขตอาณานิคม'}</div></div><div class="grid">`;
+  for (const k in STRUCTS){ const s = STRUCTS[k], ok = has(s.tech);
+    h += `<div class="card" style="margin:0"><div class="row"><img class="ico" style="width:32px;height:32px" src="${iconURL(k)}"><b>${s.n}</b></div><div class="muted">${s.d}</div>
+      ${ok ? `<div>${costHTML(s.cost)}</div>${btn('build','สร้าง',k,'','g',!canPay(s.cost))}` : `<div class="muted bad">🔒 ต้องรู้: ${TECHS[s.tech].n}</div>`}</div>`; }
+  h += `<div class="card" style="margin:0"><div class="row"><img class="ico" style="width:32px;height:32px" src="${iconURL('rocket')}"><b>ยานอวกาศ</b></div><div class="muted">ต้องยืนใกล้ฐานปล่อยจรวด</div>
+    ${has('rocketry') ? `<div>${costHTML(SHIP_COST)}</div>${btn('ship','ประกอบยาน','','','g',!!S.ship || !canPay(SHIP_COST) || !nearStruct('launchpad',4))}` : `<div class="muted bad">🔒 ต้องรู้: จรวด</div>`}</div>`;
+  h += `</div><div class="row" style="margin-top:8px">${btn('demolish','🔨 รื้อสิ่งก่อสร้างข้างหน้า','','','r')}</div>`;
+  return h;
+}
+/* ---- แท็บอาณานิคม ---- */
+function uiColony(){
+  const live = S.colonies.filter(c=>!c.dead);
+  if (!live.length) return `<div class="card bad">ไม่มีอาณานิคมเหลืออยู่! ถ้าคุณตายตอนนี้ = Game Over</div>`;
+  if (!live.find(c=>c.id === UI.cid)) UI.cid = (nearColony() || live[0]).id;
+  const c = live.find(c=>c.id === UI.cid), P = planetById(c.pid), b = countB(c), cap = popCap(c, b);
+  let h = `<div class="row" style="margin-bottom:6px">${live.map(x=>btn('selC', `${x.name} (${x.pop})`, x.id, '', x.id===c.id?'y':'')).join('')}</div>`;
+  h += `<div class="card"><h3>🏘️ ${c.name}</h3><div class="muted">ดาว: ${P.name} (${BIOMES[P.biome].n}) • ความน่าอยู่ ${Math.round(P.habit*100)}%</div>
+    <div>👥 ประชากร <b>${c.pop}</b>/${cap} ${c.starving?'<span class="bad">— อดอยาก!</span>':''}</div>
+    <div>😊 ความเสถียร ${Math.round(c.stability)}%</div>${pbar(c.stability/100, c.stability>50?'#5bd16a':c.stability>25?'#ffcc4d':'#ff5a5a')}
+    <div>🛡️ พลังป้องกัน ${Math.round(colonyDefense(c))}</div>
+    <div class="muted">อาคาร: ${Object.keys(b).filter(k=>b[k]).map(k=>`${(STRUCTS[k]||{n:'ฐานอาณานิคม'}).n} x${b[k]}`).join(', ')||'-'}</div></div>`;
+  h += `<div class="card"><h3>👷 จัดสรรแรงงาน</h3><table>`;
+  let tot = 0; for (const k in c.jobs) tot += c.jobs[k];
+  for (const j in JOBS){ const lock = (j==='farm'&&!has('agriculture'))||(j==='mine'&&!has('mining'))||(j==='craft'&&!has('smelting'))||(j==='research'&&!has('language'))||(j==='military'&&!has('spear'));
+    h += `<tr><td>${JOBS[j]}${lock?' 🔒':''}</td><td><b>${c.jobs[j]}</b></td><td>${btn('job','－',j,-1,'s',c.jobs[j]<=0)} ${btn('job','＋',j,1,'s',lock||c.pop<=0)}</td></tr>`; }
+  h += `</table><div class="muted">ว่างงาน ${Math.max(0,c.pop-tot)} คน • ไร่รองรับ ${b.farm*3} • เหมือง ${b.mine*4} • ช่าง ${(b.workshop+b.factory)*3}</div></div>`;
+  h += `<div class="card"><h3>📦 คลัง</h3><div class="row">${RES.map(r=>`<span>${icoHTML(r)}${Math.floor(c.stock[r]||0)}</span>`).join(' ')}</div>`;
+  const near = nearColony() === c;
+  if (near){ h += `<div class="row" style="margin-top:6px">${btn('dep','📥 ฝากทั้งหมด (เก็บอาหาร 5)','','','g')}</div><div class="row" style="margin-top:4px">${RES.filter(r=>(c.stock[r]||0)>=1).map(r=>btn('wd',`ถอน ${icoHTML(r)}10`,r,'','s')).join('')}</div>`; }
+  else h += `<div class="muted">เดินไปที่อาณานิคมเพื่อฝาก/ถอนของ</div>`;
+  if (c.pid === S.pid && S.mode==='ground') h += `<div class="row" style="margin-top:6px">${btn('settle','🏕️ ส่ง 3 คนตั้งถิ่นฐานใหม่ ณ จุดที่ยืน','','','',c.pop<6)}</div>`;
+  h += `</div>`;
+  if (S.ship){ const s = S.ship, st = shipStats();
+    h += `<div class="card"><h3>🚀 ยานอวกาศ</h3><div>ตัวยาน ${Math.round(s.hull)}/${st.maxHull} • เชื้อเพลิง ${Math.round(s.fuel)}/${st.maxFuel} • ผู้โดยสาร ${s.colonists+s.troops}/${st.cap} (ผู้บุกเบิก ${s.colonists}, ทหาร ${s.troops})</div>
+      <div class="muted">สถานะ: ${s.landed ? 'จอดที่ '+planetById(s.landed.pid).name : 'อยู่ในอวกาศ'}</div>
+      <div class="row" style="margin-top:4px">${btn('refuel','⛽ เติมเชื้อเพลิง')}${btn('repair','🔧 ซ่อม (โลหะ)')}</div>`;
+    if (near && s.landed && s.landed.pid === c.pid) h += `<div class="row" style="margin-top:4px">${btn('load','👥 ขนผู้บุกเบิก +3','colonists')}${btn('load','🛡️ ขนทหาร +3','troops')}${btn('unload','⬇️ ให้ทุกคนลงยาน')}</div>`;
+    if (S.mode==='ground' && s.landed && s.landed.pid === S.pid && has('colonization')) h += `<div class="row" style="margin-top:4px">${btn('found','🏳️ ก่อตั้งอาณานิคมที่นี่','','','g',s.colonists<3)}</div>`;
+    h += `<div class="grid" style="margin-top:6px">${Object.keys(SHIP_UP).map(k=>`<div class="card" style="margin:0"><b>${SHIP_UP[k].n}</b> Lv${s.lvl[k]}<div>${costHTML(SHIP_UP[k].cost(s.lvl[k]))}</div>${btn('up','อัปเกรด',k,'','g',!canPay(SHIP_UP[k].cost(s.lvl[k])))}</div>`).join('')}</div></div>`;
+  }
+  return h;
+}
+/* ---- แท็บแผนที่จักรวาล (ดาวนับล้าน) ---- */
+function mapCenter(){
+  if (UI.mapC) return UI.mapC;
+  if (S.mode === 'space') return {x:S.ship.x, y:S.ship.y};
+  const P = curPlanet(); return planetPos(P);
+}
+function scanRange(){ return 2.5 + S.traits.int*0.4 + (has('electricity')?1:0) + (has('warp')?2:0); }
+function starKnown(st){ return S.known[st.sx+','+st.sy]; }
+function uiMap(){
+  const c = mapCenter(), sx = Math.floor(c.x/CFG.SECTOR), sy = Math.floor(c.y/CFG.SECTOR);
+  let h = `<canvas id="mapc"></canvas><div class="row" style="margin:6px 0">${btn('mapR','🔍＋',1)}${btn('mapR','🔍－',-1)}${btn('mapHome','📍 ตำแหน่งปัจจุบัน')}${btn('findHab','🔎 หาดาวน่าอยู่ใกล้สุด')}</div>
+    <div class="muted">พิกัดเซกเตอร์ (${sx}, ${sy}) • กาแล็กซีกว้าง ${(CFG.GALAXY_R*2+1)}×${(CFG.GALAXY_R*2+1)} เซกเตอร์ (~${Math.round((CFG.GALAXY_R*2+1)**2*CFG.STAR_CHANCE*3/1e6)} ล้านดาวเคราะห์) • ค้นพบดาวฤกษ์แล้ว ${S.stats.stars} • สแกนได้ ${scanRange().toFixed(1)} เซกเตอร์ • แตะดาวเพื่อดูข้อมูล</div>`;
+  if (UI.mapSel){ const st = starAt(UI.mapSel.sx, UI.mapSel.sy);
+    if (st){ const known = starKnown(st);
+      h += `<div class="card"><h3>⭐ ${known ? st.name : 'ดาวฤกษ์ไม่รู้จัก'} [${st.sx},${st.sy}]</h3>`;
+      if (!known) h += `<div class="muted">ต้องเดินทางเข้าใกล้ (ในระยะสแกน) เพื่อเปิดเผยดาวเคราะห์ — หรือตั้งเป็นจุดหมายก่อน</div>${btn('wp','🎯 ตั้งจุดหมาย',`${st.sx},${st.sy},0`)}`;
+      else { h += `<table><tr><th>ดาว</th><th>ไบโอม</th><th>อันตราย</th><th>น่าอยู่</th><th>สิ่งมีชีวิต</th><th></th></tr>`;
+        for (let i=0;i<st.n;i++){ const P = getPlanet(st.sx, st.sy, i);
+          h += `<tr><td>${P.name}${S.visited[P.id]?' ✔':''}</td><td>${BIOMES[P.biome].n}</td><td class="${P.danger>6?'bad':''}">${P.danger}/10</td><td>${Math.round(P.habit*100)}%</td>
+            <td>${P.factions.length?'🏛️ อารยธรรม':P.fauna.length?'🐾 สัตว์':'-'}</td><td>${btn('wp','🎯',P.id,'','s')}</td></tr>`; }
+        h += `</table>`; }
+      h += `</div>`; } }
+  if (S.waypoint){ const P = planetById(S.waypoint.id); h += `<div class="card">🎯 จุดหมาย: <b>${P ? P.name : S.waypoint.id}</b></div>`; }
+  return h;
+}
+function drawMap(){
+  const cv = $('mapc'); if (!cv) return; const r = cv.getBoundingClientRect(); cv.width = r.width; cv.height = r.height;
+  const g = cv.getContext('2d'), c = mapCenter(), R = UI.mapR, scale = cv.width/(R*2*CFG.SECTOR);
+  g.fillStyle = '#02030a'; g.fillRect(0,0,cv.width,cv.height);
+  const csx = Math.floor(c.x/CFG.SECTOR), csy = Math.floor(c.y/CFG.SECTOR);
+  const ry = Math.ceil(cv.height/scale/CFG.SECTOR/2)+1;
+  const toS = (x,y)=>[(x-c.x)*scale + cv.width/2, (y-c.y)*scale + cv.height/2];
+  if (R <= 16){ g.strokeStyle = '#ffffff0c'; for (let i=-R-1;i<=R+1;i++){ const [x] = toS((csx+i)*CFG.SECTOR,0); g.beginPath(); g.moveTo(x,0); g.lineTo(x,cv.height); g.stroke(); }
+    for (let i=-ry;i<=ry;i++){ const [,y] = toS(0,(csy+i)*CFG.SECTOR); g.beginPath(); g.moveTo(0,y); g.lineTo(cv.width,y); g.stroke(); } }
+  // วงสแกน
+  const [ox,oy] = toS(S.mode==='space'?S.ship.x:planetPos(curPlanet()).x, S.mode==='space'?S.ship.y:planetPos(curPlanet()).y);
+  g.strokeStyle = '#3fb6ff55'; g.beginPath(); g.arc(ox,oy,scanRange()*CFG.SECTOR*scale,0,TAU); g.stroke();
+  for (let j=-ry;j<=ry;j++) for (let i=-R-1;i<=R+1;i++){ const st = starAt(csx+i, csy+j); if (!st) continue;
+    const [x,y] = toS(st.x, st.y); const known = starKnown(st);
+    g.fillStyle = known ? st.color : '#556'; const s = Math.max(1.5, Math.min(5, st.r*scale*0.4));
+    g.fillRect(x-s/2, y-s/2, s, s);
+    let col = false, fac = false;
+    if (known) for (let k=0;k<st.n;k++){ const P = getPlanet(st.sx,st.sy,k); if (S.colonies.some(c=>!c.dead&&c.pid===P.id)) col = true; if (P.factions.length) fac = true; }
+    if (col){ g.strokeStyle = '#5bd16a'; g.strokeRect(x-5,y-5,10,10); }
+    else if (fac){ g.strokeStyle = '#ff9a3a'; g.strokeRect(x-4,y-4,8,8); }
+    if (UI.mapSel && UI.mapSel.sx === st.sx && UI.mapSel.sy === st.sy){ g.strokeStyle = '#ffcc4d'; g.beginPath(); g.arc(x,y,8,0,TAU); g.stroke(); }
+    if (R <= 6 && known){ g.fillStyle = '#ccd'; g.font = '10px sans-serif'; g.fillText(st.name, x+5, y-4); } }
+  g.fillStyle = '#ffcc4d'; g.beginPath(); g.moveTo(ox, oy-6); g.lineTo(ox+5, oy+5); g.lineTo(ox-5, oy+5); g.fill();
+  if (S.waypoint){ const P = planetById(S.waypoint.id); if (P){ const [wx,wy] = toS(P.star.x, P.star.y); g.strokeStyle = '#ffcc4d'; g.setLineDash([4,4]); g.beginPath(); g.moveTo(ox,oy); g.lineTo(wx,wy); g.stroke(); g.setLineDash([]); } }
+  g.fillStyle = '#fff8'; g.font = '11px sans-serif'; g.fillText(`■ อาณานิคมของเรา  ■ อารยธรรม  (รัศมี ${R} เซกเตอร์)`, 6, cv.height-6);
+  cv.onclick = e=>{ const b = cv.getBoundingClientRect(); const mx = (e.clientX-b.left-cv.width/2)/scale + c.x, my = (e.clientY-b.top-cv.height/2)/scale + c.y;
+    let best = null, bd = 1e18;
+    for (let j=-1;j<=1;j++) for (let i=-1;i<=1;i++){ const st = starAt(Math.floor(mx/CFG.SECTOR)+i, Math.floor(my/CFG.SECTOR)+j); if (!st) continue;
+      const dd = d2(mx,my,st.x,st.y); if (dd < bd){ bd = dd; best = st; } }
+    if (best && Math.sqrt(bd)*scale < 30){ UI.mapSel = {sx:best.sx, sy:best.sy}; UI.mapC = {x:best.x, y:best.y}; }
+    else UI.mapC = {x:mx, y:my};
+    renderPanel(); };
+}
+function findHabitable(){
+  const c = mapCenter(), sx = Math.floor(c.x/CFG.SECTOR), sy = Math.floor(c.y/CFG.SECTOR), R = Math.ceil(scanRange()) + 4;
+  let best = null, bd = 1e9;
+  for (let j=-R;j<=R;j++) for (let i=-R;i<=R;i++){ const st = starAt(sx+i, sy+j); if (!st) continue;
+    for (let k=0;k<st.n;k++){ const P = getPlanet(st.sx, st.sy, k); if (P.earth || P.habit < 0.55) continue;
+      const dd = Math.hypot(i,j); if (dd < bd){ bd = dd; best = P; } } }
+  if (best){ S.waypoint = {id:best.id}; S.known[best.sx+','+best.sy] = S.known[best.sx+','+best.sy] || 0; UI.mapSel = {sx:best.sx, sy:best.sy}; UI.mapC = {x:best.star.x, y:best.star.y};
+    toast(`🔎 พบดาวน่าอยู่: ${best.name} (${Math.round(best.habit*100)}%) — ตั้งเป็นจุดหมายแล้ว`, 'good'); }
+  else toast('ไม่พบดาวน่าอยู่ในระยะ ลองบินออกไปไกลขึ้น', 'bad');
+}
+/* ---- แท็บค้าขาย ---- */
+function knownFactions(){ return Object.values(S.factions).filter(f=>f.met && !f.conquered); }
+function uiTrade(){
+  const list = knownFactions();
+  if (!has('language')) return `<div class="card">🐒 คุณยังสื่อสารกับเผ่าอื่นไม่ได้... ต้องวิวัฒนาการและค้นพบ <b>"ภาษา"</b> ก่อน</div>`;
+  if (!list.length) return `<div class="card">ยังไม่พบเผ่าหรืออารยธรรมใดเลย — เดินสำรวจหาหมู่บ้าน (ลูกศรสีส้มบนขอบจอ) แล้วกด 🤝 ใกล้หมู่บ้าน</div>`;
+  if (!list.find(f=>f.id === UI.fid)) UI.fid = list[0].id;
+  const f = getFaction(UI.fid), ctx = tradeContext(f);
+  let h = `<div class="row" style="margin-bottom:6px">${list.map(x=>btn('selF', x.name, x.id, '', x.id===f.id?'y':'')).join('')}</div>
+    <div class="card"><h3>💱 ${f.name}</h3><div>ความสัมพันธ์: ${relText(f.relation)} (${Math.round(f.relation)}) • เทคโนโลยี Lv ${f.techLvl.toFixed(1)} • 💰 คุณมี <b class="acc">${Math.floor(S.credits)}</b> เครดิต</div>
+    <div class="muted">ดาว: ${planetById(f.pid).name} • ช่องทาง: ${ctx==='local'?'ค้าขายหน้าหมู่บ้าน':ctx==='orbit'?'ติดต่อจากวงโคจร':ctx==='remote'?'ค้าทางไกล (ค่าธรรมเนียม 20%)':'<span class="bad">ติดต่อไม่ได้ (ต้องไปที่หมู่บ้าน หรือมีเทคโนโลยีการทูต)</span>'}</div></div>`;
+  if (factionHostile(f)) return h + `<div class="card bad">พวกเขาเป็นศัตรู ไม่ยอมค้าขาย — ลองการทูตก่อน</div>`;
+  if (!ctx) return h;
+  h += `<div class="card"><table><tr><th>สินค้า</th><th>คุณมี</th><th>ขาย</th><th></th><th>เขามี</th><th>ซื้อ</th><th></th></tr>`;
+  for (const r of RES){ const sp = priceOf(f,r,false), bp = priceOf(f,r,true), dem = f.demand[r];
+    h += `<tr><td>${icoHTML(r)}${RES_INFO[r].n}${dem>1.4?' 🔥':''}</td><td>${Math.floor(avail(r))}</td><td class="good">${sp}</td><td>${btn('sell','ขาย1',r,1,'s',avail(r)<1)}${btn('sell','x10',r,10,'s',avail(r)<10)}</td>
+      <td>${Math.floor(f.stock[r]||0)}</td><td class="bad">${bp}</td><td>${btn('buy','ซื้อ1',r,1,'s',(f.stock[r]||0)<1||S.credits<bp)}${btn('buy','x10',r,10,'s',(f.stock[r]||0)<1||S.credits<bp)}</td></tr>`; }
+  h += `</table><div class="muted">🔥 = เป็นที่ต้องการสูง • ราคาเปลี่ยนตามสต็อก ความต้องการ ความสัมพันธ์ และระยะทางจากบ้าน (ยิ่งไกลยิ่งได้ราคาดี)</div></div>`;
+  const offers = techOffers(f);
+  h += `<div class="card"><h3>📜 แลกเปลี่ยนเทคโนโลยี</h3>${offers.length ? offers.map(id=>`<div class="row">${TECHS[id].n} — ${techPrice(f,id)} เครดิต ${btn('buyTech','ซื้อความรู้',id,'','g',S.credits<techPrice(f,id))}</div>`).join('') : '<div class="muted">ไม่มีความรู้ที่จะเสนอ</div>'}
+    <div class="row" style="margin-top:6px">${btn('sellTech','ขายความรู้ของเราให้พวกเขา','','','y')}</div><div class="muted">⚠️ ขายความรู้ = ได้เครดิต แต่เผ่านั้นแข็งแกร่งขึ้นในระยะยาว</div></div>`;
+  return h;
+}
+/* ---- แท็บการทูต/สงคราม ---- */
+function uiWar(){
+  const list = Object.values(S.factions).filter(f=>f.met || f.atWar);
+  let h = `<div class="card"><h3>🌍 ภาพรวม</h3><div>กรรม/ชื่อเสียงความรุนแรง: <b class="${S.karma>30?'bad':''}">${Math.round(S.karma)}</b> <span class="muted">(สูง = อารยธรรมต่างดาวที่เพิ่งพบไม่ไว้ใจ, โจรสลัดอวกาศเยอะขึ้น)</span></div></div>`;
+  if (!list.length) return h + `<div class="card">ยังไม่พบเผ่าใด — สำรวจหาหมู่บ้านแล้วกด 🤝</div>`;
+  if (!list.find(f=>f.id === UI.fid)) UI.fid = list[0].id;
+  const f = getFaction(UI.fid), army = armyPower(f.pid);
+  const tension = clamp((50 - f.relation)/150 + S.karma/200 + (f.atWar?0.5:0), 0, 1);
+  h += `<div class="row" style="margin-bottom:6px">${list.map(x=>btn('selF', `${x.atWar?'⚔️':''}${x.name}${x.conquered?' 🏴':''}`, x.id, '', x.id===f.id?'y':'')).join('')}</div>`;
+  if (f.conquered) return h + `<div class="card">🏴 ${f.name} ถูกยึดครองแล้ว</div>`;
+  h += `<div class="card"><h3>${f.atWar?'⚔️ ':''}${f.name}</h3>
+    <div>ความสัมพันธ์: ${relText(f.relation)} (${Math.round(f.relation)})</div>${pbar((f.relation+100)/200, f.relation>=0?'#5bd16a':'#ff5a5a')}
+    <div>ความตึงเครียดทางสงคราม: ${Math.round(tension*100)}%</div>${pbar(tension,'#ff8a3a')}
+    <div>กองกำลังศัตรู: <b>${Math.round(f.strength)}</b>/${Math.round(f.maxStr)} • โจมตี ${(1+f.techLvl*0.7).toFixed(1)} • ป้องกัน ${(1+f.techLvl*0.5).toFixed(1)} • ประชากร ${Math.round(f.pop)}</div>
+    <div>กองทัพเราที่ดาวนี้: <b>${army.n}</b> นาย • โจมตี ${army.atk.toFixed(1)} ${army.bar?'(ค่ายทหาร x1.5)':''} ${army.shipHere&&S.ship.troops?'(+ทหารบนยาน)':''}</div></div>`;
+  h += `<div class="card"><h3>🕊️ การทูต</h3><div class="row">${has('language') ? btn('gift','🎁 ให้อาหาร 10','food')+btn('gift','🎁 ให้ 30 เครดิต','cr')+btn('threat','😠 ข่มขู่เรียกบรรณาการ','','','y') : '<span class="muted">ต้องรู้ "ภาษา" ก่อนเจรจา</span>'}</div>
+    <div class="row" style="margin-top:6px">${f.atWar ? btn('peace','🕊️ เสนอสันติภาพ','','','g') : btn('war','⚔️ ประกาศสงคราม','','','r')}${f.atWar ? btn('attack',`🗡️ บุกโจมตี (${army.n} นาย)`,'','','r',army.n<1) : ''}</div>
+    <div class="muted">การบุกต้องมีทหารบนดาวเดียวกัน (อาชีพทหารในอาณานิคม หรือขนทหารด้วยยานไปจอด/โคจรรอบดาวเป้าหมาย) ชนะ = ปล้นทรัพยากร, ทำลายกองกำลังหมด = ยึดครองเป็นอาณานิคม</div></div>
+    <div class="card" id="battleBox"></div>`;
+  return h;
+}
+function animateBattle(){
+  const box = $('battleBox'); const B = RT.battleAnim; if (!box || !B || B.res.fid !== UI.fid) { if (box) box.style.display = 'none'; return; }
+  const r = B.res, shown = r.rounds.slice(0, B.shown);
+  box.innerHTML = `<h3>⚔️ ผลการรบ</h3>${shown.map(x=>`<div>รอบ ${x.r}: เราเหลือ ${x.a}/${r.A0} (-${x.kA}) • ศัตรูเหลือ ${x.d}/${r.D0} (-${x.kD})</div>
+     <div class="row"><div style="flex:1">${pbar(x.a/r.A0,'#5bd16a')}</div><div style="flex:1">${pbar(x.d/r.D0,'#ff5a5a')}</div></div>`).join('')}
+    ${B.shown >= r.rounds.length ? `<div class="${r.win?'good':'bad'}" style="font-weight:700;margin-top:4px">${r.win?'🏆 ชัยชนะ!':'💀 พ่ายแพ้'} — สูญเสีย ${r.lostA} นาย, ศัตรูสูญเสีย ${r.lostD}
+      ${r.credits?`<br>ของรางวัล: ${r.credits} เครดิต ${Object.keys(r.loot).map(k=>icoHTML(k)+r.loot[k]).join(' ')}`:''}${r.conquered?'<br>🏴 ยึดครองสำเร็จ!':''}</div>` : '<div class="muted">กำลังปะทะ...</div>'}`;
+}
+/* ---- แท็บกระเป๋า/สถานะโลก ---- */
+function uiInv(){
+  const inv = S.player.inv;
+  let h = `<div class="card"><h3>🎒 กระเป๋า</h3><div class="row">${RES.map(r=>`<span>${icoHTML(r)} ${RES_INFO[r].n} <b>${Math.floor(inv[r]||0)}</b></span>`).join(' • ')}</div>
+    <div style="margin-top:4px">💰 เครดิต <b class="acc">${Math.floor(S.credits)}</b></div>
+    <div class="muted">ดาเมจ ${playerDmg().toFixed(1)} • เกราะ ${Math.round(armor()*100)}% • เก็บของ x${gatherMul()} • อาวุธระยะไกล: ${ranged()?'มี':'ไม่มี'}</div></div>`;
+  h += `<div class="card"><h3>🌱 ผลกระทบระยะยาวต่อโลกและดวงดาว</h3>${consequenceReport().map(x=>`<div style="margin-bottom:5px">${x}</div>`).join('')}
+    <div class="muted">ล่ามาก → สัตว์ลด/สูญพันธุ์ถาวร → อาหารขาด ผู้ล่าหิวบุกหมู่บ้าน • ตัดไม้มาก → ป่างอกช้า • โรงงาน → มลพิษ → ความเสถียรลด • ความรุนแรง → กรรมสูง → อารยธรรมใหม่ไม่ไว้ใจ</div></div>`;
+  h += `<div class="card"><h3>📜 บันทึกเหตุการณ์</h3><div class="log">${S.log.map(l=>`<div class="${l.c==='bad'?'bad':l.c==='good'?'good':l.c==='big'?'acc':''}">[วัน ${Math.floor(l.t/CFG.DAY_LEN)+1}] ${l.m}</div>`).join('')}</div></div>`;
+  h += `<div class="card"><h3>📊 สถิติ</h3><div class="muted">วันที่ ${Math.floor(S.time/CFG.DAY_LEN)+1} • สังหาร ${S.stats.kills} • ค้นพบ ${S.stats.discoveries} • สร้าง ${S.stats.built} • ดาวที่ลงจอด ${S.stats.planets} • ดาวฤกษ์ที่รู้จัก ${S.stats.stars} • การรบ ${S.stats.battles} (ชนะ ${S.stats.wins}) • ตาย ${S.stats.deaths}</div>
+    <div class="row" style="margin-top:6px">${btn('save','💾 บันทึกเกม','','','g')}${btn('reset','🗑️ เริ่มใหม่ทั้งหมด','','','r')}</div></div>`;
+  return h;
+}
+
+/* ---------- เซฟ/โหลด ---------- */
+function saveGame(){ if (!S || S.over) return; try { localStorage.setItem(CFG.SAVE_KEY, JSON.stringify(S)); } catch(e){} }
+function loadGame(){ try { const s = localStorage.getItem(CFG.SAVE_KEY); if (!s) return false; S = JSON.parse(s); return S && S.v === 1; } catch(e){ return false; } }
+
+/* =====================================================================================
+   6) GAME LOOP & CANVAS RENDERER
+   ===================================================================================== */
+const ctx = cvs.getContext('2d');
+let VW = 0, VH = 0;
+function resize(){ VW = innerWidth; VH = innerHeight; cvs.width = VW; cvs.height = VH; ctx.imageSmoothingEnabled = false; }
+addEventListener('resize', resize); resize();
+
+/* ---------- เอฟเฟกต์ ---------- */
+function floatText(x, y, text, col){ RT.texts.push({x, y, text:String(text), col, life:1}); if (RT.texts.length > 40) RT.texts.shift(); }
+function burst(x, y, col, n){ for (let i=0;i<n;i++){ const a = Math.random()*TAU, s = rand(30,110); RT.fx.push({x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:rand(0.3,0.7), col, s:2}); } }
+function explosion(x, y){ burst(x, y, '#ff9a2a', 14); burst(x, y, '#ffe27a', 8); RT.fx.push({x, y, vx:0, vy:0, life:0.35, col:'#fff', s:14, ring:1}); RT.shake = 0.25; }
+function updateFx(dt){
+  for (const f of RT.fx){ f.x += f.vx*dt; f.y += f.vy*dt; f.vy += (f.ring||f.nograv?0:120)*dt; f.life -= dt; }
+  RT.fx = RT.fx.filter(f=>f.life > 0); if (RT.fx.length > 400) RT.fx.splice(0, RT.fx.length-400);
+  for (const t of RT.texts){ t.y -= 22*dt; t.life -= dt; } RT.texts = RT.texts.filter(t=>t.life > 0);
+  RT.shake = Math.max(0, RT.shake-dt); RT.trans = Math.max(0, RT.trans-dt*1.2);
+}
+
+/* ---------- เวลาและกลางวัน/กลางคืน ---------- */
+function darkness(){ const t = (S.time % CFG.DAY_LEN)/CFG.DAY_LEN; const day = 0.5 + 0.5*Math.sin(t*TAU); return clamp((0.42-day)*1.7, 0, 0.72); }
+const isNight = ()=>darkness() > 0.3;
+
+/* ---------- สปอว์นสิ่งมีชีวิต (จำนวนขึ้นกับประชากรสัตว์ที่เหลือ = ผลกระทบจากการล่า) ---------- */
+function spawnCreatures(){
+  const P = curPlanet(), p = S.player; if (!P.fauna.length) return;
+  const animals = RT.ents.filter(e=>e.kind === 'animal');
+  let avg = 0; for (const sp of P.fauna) avg += faunaLvl(P.id, sp); avg /= P.fauna.length;
+  const cap = Math.round((6 + P.danger*0.6) * avg + (isNight() ? 2 : 0));
+  if (animals.length >= cap) return;
+  const weights = P.fauna.map(sp=>faunaLvl(P.id, sp) * (CREATURES[sp].beh==='predator' ? (isNight()?1.6:0.6) : 1));
+  const tot = weights.reduce((a,b)=>a+b, 0); if (tot <= 0) return;
+  let r = Math.random()*tot, sp = P.fauna[0]; for (let i=0;i<weights.length;i++){ r -= weights[i]; if (r <= 0){ sp = P.fauna[i]; break; } }
+  const a = Math.random()*TAU, d = rand(13, 22)*T, x = p.x + Math.cos(a)*d, y = p.y + Math.sin(a)*d;
+  const tx = Math.floor(x/T), ty = Math.floor(y/T); if (isBlocked(tx,ty) || tileAt(tx,ty) === 6) return;
+  if (S.colonies.some(c=>!c.dead && c.pid===P.id && d2(x,y,c.tx*T,c.ty*T) < (9*T)**2)) return;
+  const C = CREATURES[sp], mul = P.earth ? 1 : 1 + P.danger*0.2;
+  RT.ents.push({kind:'animal', sp, spr:C.spr, beh:C.beh, x, y, hp:C.hp*mul, maxHp:C.hp*mul, atk:C.atk*mul, spd:C.spd, drop:C.drop,
+    home:{x, y}, state:'wander', t:0, vx:0, vy:0, cd:0, flash:0, kx:0, ky:0, face:1, over:P.earth ? null : P.life});
+}
+function spawnNPC(f, x, y, raider){
+  const tx = Math.floor(x/T), ty = Math.floor(y/T); if (isBlocked(tx,ty)) { const s = findLand(tx,ty); x = s.x*T+8; y = s.y*T+8; }
+  const hp = 20 + f.techLvl*10;
+  RT.ents.push({kind:'npc', fid:f.id, x, y, hp, maxHp:hp, atk:3+f.techLvl*1.5, spd:52, home:{x:f.village?f.village.x*T:x, y:f.village?f.village.y*T:y},
+    hostile:raider || factionHostile(f), state:'wander', t:0, vx:0, vy:0, cd:0, flash:0, kx:0, ky:0, face:1, raider:!!raider});
+}
+function spawnVillagers(){
+  const P = curPlanet(), p = S.player;
+  for (const fid of P.factions){ const f = getFaction(fid); if (f.conquered || !f.village) continue;
+    const vx = f.village.x*T, vy = f.village.y*T; if (d2(p.x,p.y,vx,vy) > (34*T)**2) continue;
+    if (!f.met && d2(p.x,p.y,vx,vy) < (16*T)**2){ f.met = true; addLog(`👀 พบหมู่บ้าน ${f.name}!${has('language')?' (กด 🤝 ใกล้หมู่บ้านเพื่อค้าขาย)':' (ยังสื่อสารไม่ได้)'}`, 'good', true); gainIQ(6, true); }
+    const n = RT.ents.filter(e=>e.kind==='npc' && e.fid===fid && !e.raider).length;
+    const want = Math.min(5, Math.ceil(f.strength/4), 2 + Math.round(f.techLvl));
+    if (n < want) spawnNPC(f, vx + rand(-60,60), vy + rand(-60,60), false);
+  }
+}
+
+/* ---------- AI สิ่งมีชีวิต: ลาดตระเวน หาอาหาร หนี ไล่ล่า ปกป้องอาณาเขต ---------- */
+function moveEnt(e, vx, vy, dt){
+  const nx = e.x + vx*dt, ny = e.y + vy*dt;
+  if (!isBlocked(Math.floor(nx/T), Math.floor((e.y-3)/T)) && tileAt(Math.floor(nx/T), Math.floor((e.y-3)/T)) !== 6) e.x = nx; else e.t = 0;
+  if (!isBlocked(Math.floor(e.x/T), Math.floor((ny-3)/T)) && tileAt(Math.floor(e.x/T), Math.floor((ny-3)/T)) !== 6) e.y = ny; else e.t = 0;
+  if (Math.abs(vx) > 3) e.face = vx > 0 ? 1 : -1;
+  e.moving = Math.abs(vx)+Math.abs(vy) > 5;
+}
+function wander(e, dt, radius){
+  e.t -= dt;
+  if (e.t <= 0){ e.t = rand(1.5, 4);
+    if (Math.random() < 0.35){ e.vx = e.vy = 0; }
+    else { let a = Math.random()*TAU;
+      if (radius && d2(e.x,e.y,e.home.x,e.home.y) > radius*radius) a = Math.atan2(e.home.y-e.y, e.home.x-e.x);
+      // หาอาหาร: สัตว์กินพืชเดินเข้าหาพุ่มไม้ใกล้ๆ
+      if (e.beh === 'prey' && Math.random() < 0.5){ const tx = Math.floor(e.x/T), ty = Math.floor(e.y/T);
+        for (let k=0;k<6;k++){ const ox = tx+Math.round(rand(-5,5)), oy = ty+Math.round(rand(-5,5)); const o = objAt(ox,oy);
+          if (o === 'bush' || o === 'grass' || o === 'shroom'){ a = Math.atan2(oy*T-e.y, ox*T-e.x); break; } } }
+      const s = (e.spd||50)*0.35; e.vx = Math.cos(a)*s; e.vy = Math.sin(a)*s; } }
+  moveEnt(e, e.vx, e.vy, dt);
+}
+function chase(e, dt, tx, ty, mul=1){ const a = Math.atan2(ty-e.y, tx-e.x); moveEnt(e, Math.cos(a)*e.spd*mul, Math.sin(a)*e.spd*mul, dt); }
+function flee(e, dt, fx, fy){ const a = Math.atan2(e.y-fy, e.x-fx) + rand(-0.3,0.3); moveEnt(e, Math.cos(a)*e.spd*1.1, Math.sin(a)*e.spd*1.1, dt); }
+function meleeTry(e, dist, dt){ e.cd -= dt; if (dist < 20 && e.cd <= 0){ e.cd = 1.1; damagePlayer(e.atk, e.kind==='npc' ? 'นักรบ'+getFaction(e.fid).name : CREATURES[e.sp].n); } }
+function updateEntities(dt){
+  const p = S.player, P = curPlanet(), night = isNight();
+  for (const e of RT.ents){
+    if (e.dead) continue;
+    e.flash = Math.max(0, e.flash-dt);
+    if (e.kx || e.ky){ moveEnt(e, e.kx, e.ky, dt); e.kx *= 0.82; e.ky *= 0.82; if (Math.abs(e.kx)+Math.abs(e.ky) < 4) e.kx = e.ky = 0; }
+    const dist = Math.sqrt(d2(e.x,e.y,p.x,p.y));
+    if (e.kind === 'animal'){
+      const fire = nearStructAt('campfire', e.x, e.y, 5);
+      if (e.beh === 'prey'){ if (dist < 85 || (e.provoked && dist < 170)) flee(e, dt, p.x, p.y); else wander(e, dt); }
+      else if (e.beh === 'neutral'){ if (e.provoked && dist < 220){ if (e.hp < e.maxHp*0.25) flee(e,dt,p.x,p.y); else { chase(e,dt,p.x,p.y); meleeTry(e,dist,dt); } } else wander(e, dt); }
+      else if (e.beh === 'predator'){
+        // ความหิวของผู้ล่าขึ้นกับจำนวนเหยื่อที่เหลือ (ล่าเหยื่อหมด → ผู้ล่าก้าวร้าวขึ้น)
+        const prey = PREDATORS[e.sp] ? faunaLvl(P.id, PREDATORS[e.sp]) : 1;
+        const aggro = 105*(1+(1-prey)*1.5)*(night?1.4:1)*(fire?0.25:1);
+        if (e.hp < e.maxHp*0.3 || (fire && night)) flee(e, dt, fire?fire.tx*T:p.x, fire?fire.ty*T:p.y);
+        else if (dist < aggro || e.provoked){ chase(e, dt, p.x, p.y); meleeTry(e, dist, dt); }
+        else wander(e, dt);
+      } else { // territorial
+        const hd = Math.sqrt(d2(p.x,p.y,e.home.x,e.home.y));
+        if ((dist < 75 && hd < 110) || (e.provoked && dist < 200)){ if (e.hp < e.maxHp*0.2) flee(e,dt,p.x,p.y); else { chase(e,dt,p.x,p.y,0.9); meleeTry(e,dist,dt); } }
+        else if (d2(e.x,e.y,e.home.x,e.home.y) > 60*60) chase(e, dt, e.home.x, e.home.y, 0.5);
+        else wander(e, dt, 50);
+      }
+    } else if (e.kind === 'npc'){
+      const f = getFaction(e.fid); if (f.conquered){ e.dead = true; continue; }
+      if (!e.raider) e.hostile = e.hostile || factionHostile(f);
+      if (e.hostile && dist < 11*T){
+        const ranged = f.techLvl >= 3 && dist > 34;
+        if (ranged){ e.cd -= dt; if (e.cd <= 0){ e.cd = 1.8; const a = Math.atan2(p.y-10-(e.y-10), p.x-e.x);
+            RT.proj.push({x:e.x, y:e.y-10, vx:Math.cos(a)*220, vy:Math.sin(a)*220, dmg:e.atk, owner:'e', life:1.2, col:f.techLvl>=6?'#5ff':'#cb8'}); }
+          if (dist > 90) chase(e, dt, p.x, p.y, 0.7); else wander(e, dt); }
+        else { chase(e, dt, p.x, p.y); meleeTry(e, dist, dt); }
+      } else wander(e, dt, e.raider ? 0 : 5*T);
+    }
+    if (dist > 42*T) e.dead = true;
+  }
+  RT.ents = RT.ents.filter(e=>!e.dead);
+}
+function nearStructAt(type, x, y, r){ for (const s of W(S.pid).structs) if (s.type === type && d2(x,y,s.tx*T+8,s.ty*T+8) < (r*T)**2) return s; return null; }
+/* ป้อมปืนยิงอัตโนมัติ */
+function updateTurrets(dt){
+  const p = S.player;
+  for (const s of W(S.pid).structs){ if (s.type !== 'turret') continue; const sx = s.tx*T+8, sy = s.ty*T;
+    if (d2(sx,sy,p.x,p.y) > (25*T)**2) continue;
+    s.cd = (s.cd||0) - dt; if (s.cd > 0) continue;
+    let best = null, bd = (7*T)**2;
+    for (const e of RT.ents){ if (!(e.hostile || e.state==='chase' || e.beh==='predator')) continue; const dd = d2(sx,sy,e.x,e.y); if (dd < bd){ bd = dd; best = e; } }
+    if (best){ s.cd = 0.8; const a = Math.atan2(best.y-8-sy, best.x-sx);
+      RT.proj.push({x:sx, y:sy, vx:Math.cos(a)*400, vy:Math.sin(a)*400, dmg:10+weaponTier()*2, owner:'p', life:0.6, col:'#ffe08a'}); }
+  }
+}
+function updateProjectiles(dt){
+  const p = S.player;
+  for (const b of RT.proj){
+    b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
+    if (b.owner === 'p'){ for (const e of RT.ents){ if (e.dead || e.kind==='colonist') continue;
+        if (d2(b.x,b.y,e.x,e.y-8) < 13*13){ hitEntity(e, b.dmg); b.life = 0; break; } } }
+    else if (d2(b.x,b.y,p.x,p.y-10) < 11*11){ damagePlayer(b.dmg, 'ถูกยิง'); b.life = 0; }
+    if (S.mode === 'ground' && isBlocked(Math.floor(b.x/T), Math.floor(b.y/T)) && tileAt(Math.floor(b.x/T), Math.floor(b.y/T)) !== 0) b.life = 0;
+  }
+  RT.proj = RT.proj.filter(b=>b.life > 0);
+}
+
+/* ---------- อัปเดตบนพื้นดิน ---------- */
+function blockedAt(x, y){ return isBlocked(Math.floor(x/T), Math.floor(y/T)); }
+function updateGround(dt){
+  const p = S.player, mv = moveVec();
+  const spd = (S.stage === 0 ? 80 : 74) * (1 + S.traits.sur*0.02) * (tileAt(Math.floor(p.x/T),Math.floor(p.y/T))===1 ? 0.6 : 1);
+  p.moving = mv.m > 0.12;
+  if (p.moving){
+    p.dirx = mv.x; p.diry = mv.y; if (Math.abs(mv.x) > 0.15) p.face = mv.x > 0 ? 1 : -1;
+    const nx = p.x + mv.x*spd*dt, ny = p.y + mv.y*spd*dt;
+    if (!blockedAt(nx, p.y-3)) p.x = nx;
+    if (!blockedAt(p.x, ny-3)) p.y = ny;
+    p.anim += dt;
+  }
+  if (blockedAt(p.x, p.y-3)){ const s = findLand(Math.floor(p.x/T), Math.floor(p.y/T)); p.x = s.x*T+8; p.y = s.y*T+12; }
+  p.atkCd -= dt; p.hurt = Math.max(0, p.hurt-dt);
+  if (IN.a && !panelOpen()) doAction();
+  RT.spawnT -= dt;
+  if (RT.spawnT <= 0){ RT.spawnT = 0.5; spawnCreatures(); spawnVillagers(); }
+  updateEntities(dt); updateTurrets(dt); updateProjectiles(dt);
+  updateSurvival(dt);
+  RT.cam.x = lerp(RT.cam.x, p.x, Math.min(1, dt*8)); RT.cam.y = lerp(RT.cam.y, p.y-8, Math.min(1, dt*8));
+}
+
+/* ---------- อัปเดตในอวกาศ: บิน เชื้อเพลิง ดาวใกล้ โจรสลัด ---------- */
+function visiblePlanets(x, y, R){
+  const out = [], sx = Math.floor(x/CFG.SECTOR), sy = Math.floor(y/CFG.SECTOR);
+  for (let j=-R;j<=R;j++) for (let i=-R;i<=R;i++){ const st = starAt(sx+i, sy+j); if (!st) continue;
+    for (let k=0;k<st.n;k++) out.push(getPlanet(st.sx, st.sy, k)); }
+  return out;
+}
+const pRad = P=>P.radius*1.6;
+function updateSpace(dt){
+  const s = S.ship, st = shipStats(), mv = moveVec(), p = S.player;
+  RT.thrust = 0;
+  if (mv.m > 0.12){
+    const ta = Math.atan2(mv.y, mv.x); let da = ((ta - s.a + Math.PI*3) % TAU) - Math.PI; s.a += clamp(da, -6*dt, 6*dt);
+    const hasFuel = s.fuel > 0, acc = st.speed*1.8*mv.m*(hasFuel ? 1 : 0.15);
+    s.vx += Math.cos(s.a)*acc*dt; s.vy += Math.sin(s.a)*acc*dt; RT.thrust = mv.m;
+    if (hasFuel) s.fuel = Math.max(0, s.fuel - mv.m*dt*(RT.warp?1.1:0.55)*(has('warp')?0.6:1));
+    else if (Math.random() < dt*0.3) toast('⛽ เชื้อเพลิงหมด! ใช้แรงขับฉุกเฉิน (ช้ามาก)', 'bad');
+  }
+  const damp = Math.pow(0.55, dt); s.vx *= damp; s.vy *= damp;
+  const sp = Math.hypot(s.vx, s.vy), mx = st.speed*(s.fuel>0?1:0.25); if (sp > mx){ s.vx *= mx/sp; s.vy *= mx/sp; }
+  s.x += s.vx*dt; s.y += s.vy*dt;
+  const lim = CFG.GALAXY_R*CFG.SECTOR; s.x = clamp(s.x, -lim, lim+CFG.SECTOR); s.y = clamp(s.y, -lim, lim+CFG.SECTOR);
+  // ดาวใกล้ (สำหรับลงจอด) & ความร้อนจากดาวฤกษ์
+  RT.nearPlanet = null; let bd = 1e18;
+  for (const P of visiblePlanets(s.x, s.y, 1)){ const pos = planetPos(P), dd = d2(s.x,s.y,pos.x,pos.y);
+    if (dd < (pRad(P)+40)**2 && dd < bd){ bd = dd; RT.nearPlanet = P; } }
+  const sx = Math.floor(s.x/CFG.SECTOR), sy = Math.floor(s.y/CFG.SECTOR), hs = starAt(sx, sy);
+  if (hs && d2(s.x,s.y,hs.x,hs.y) < (hs.r*1.8)**2){ s.hull -= 20*dt*(has('shields')?0.5:1); if (Math.random()<dt*2) toast('🔥 ใกล้ดาวฤกษ์เกินไป! ตัวยานร้อน', 'bad'); }
+  // ปืนยาน
+  s.cd = (s.cd||0) - dt;
+  if (IN.a && !panelOpen() && s.cd <= 0){
+    s.cd = has('laser') ? 0.22 : 0.35; let a = s.a, best = null, bdd = 520*520;
+    for (const pi of RT.pirates){ const dd = d2(s.x,s.y,pi.x,pi.y); if (dd < bdd){ bdd = dd; best = pi; } }
+    if (best) a = Math.atan2(best.y-s.y, best.x-s.x);
+    RT.proj.push({x:s.x, y:s.y, vx:Math.cos(a)*520+s.vx, vy:Math.sin(a)*520+s.vy, dmg:st.dmg, owner:'p', life:1.1, col:has('laser')?'#ff3b6b':'#9ff'});
+  }
+  updatePirates(dt);
+  for (const b of RT.proj){ b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
+    if (b.owner === 'p'){ for (const pi of RT.pirates) if (d2(b.x,b.y,pi.x,pi.y) < 16*16){ pi.hp -= b.dmg; b.life = 0; burst(b.x,b.y,'#fc6',5); break; } }
+    else if (d2(b.x,b.y,s.x,s.y) < 14*14){ s.hull -= b.dmg*(has('shields')?0.65:1); b.life = 0; RT.shake = 0.2; burst(b.x,b.y,'#f66',6); } }
+  RT.proj = RT.proj.filter(b=>b.life > 0);
+  updateSurvival(dt);
+  if (s.hull <= 0){ explosion(s.x, s.y); playerDie('ยานอวกาศถูกทำลาย'); return; }
+  RT.cam.x = s.x; RT.cam.y = s.y;
+}
+function updatePirates(dt){
+  const s = S.ship, dh = Math.hypot(s.x/CFG.SECTOR, s.y/CFG.SECTOR);
+  // โอกาสเจอโจรสลัด: ไกลบ้าน + กรรมสูง → อันตรายมากขึ้น
+  if (dh > 1.6 && RT.pirates.length < 3 && Math.random() < dt*(0.012 + Math.min(0.04, dh/500) + S.karma/5000)){
+    const a = Math.random()*TAU, lvl = 1 + Math.floor(Math.min(8, dh/25));
+    RT.pirates.push({x:s.x+Math.cos(a)*600, y:s.y+Math.sin(a)*600, vx:0, vy:0, a:0, hp:25*lvl, maxHp:25*lvl, lvl, cd:2});
+    toast('☠️ โจรสลัดอวกาศปรากฏ! กด ✊ เพื่อยิง', 'bad');
+  }
+  for (const pi of RT.pirates){
+    const dx = s.x-pi.x, dy = s.y-pi.y, dist = Math.hypot(dx,dy), a = Math.atan2(dy,dx);
+    let ta = a; if (pi.hp < pi.maxHp*0.25) ta = a+Math.PI; else if (dist < 200) ta = a + Math.PI/2;
+    pi.vx += Math.cos(ta)*220*dt; pi.vy += Math.sin(ta)*220*dt; const dmp = Math.pow(0.5, dt); pi.vx *= dmp; pi.vy *= dmp;
+    pi.x += pi.vx*dt; pi.y += pi.vy*dt; pi.a = Math.atan2(pi.vy, pi.vx);
+    pi.cd -= dt;
+    if (dist < 400 && pi.cd <= 0){ pi.cd = 1.6; RT.proj.push({x:pi.x, y:pi.y, vx:Math.cos(a)*270, vy:Math.sin(a)*270, dmg:5*pi.lvl, owner:'e', life:1.8, col:'#f55'}); }
+    if (pi.hp <= 0){ pi.dead = true; explosion(pi.x, pi.y); const cr = 20*pi.lvl; S.credits += cr; addInv('metal', 3*pi.lvl); if (Math.random() < 0.5) addInv('chip', pi.lvl);
+      S.karma = Math.max(0, S.karma - 0.5); toast(`💥 ทำลายโจรสลัด! +${cr} เครดิต +โลหะ`, 'good'); gainIQ(4); }
+    if (dist > 1600) pi.dead = true;
+  }
+  RT.pirates = RT.pirates.filter(p=>!p.dead);
+}
+/* ค้นพบดาวฤกษ์ในระยะสแกน */
+function scanStars(){
+  if (S.mode !== 'space') return;
+  const s = S.ship, R = Math.ceil(scanRange()), sx = Math.floor(s.x/CFG.SECTOR), sy = Math.floor(s.y/CFG.SECTOR);
+  for (let j=-R;j<=R;j++) for (let i=-R;i<=R;i++){ const st = starAt(sx+i, sy+j); if (!st) continue; const k = st.sx+','+st.sy;
+    if (!S.known[k] && Math.hypot(st.x-s.x, st.y-s.y) < scanRange()*CFG.SECTOR){ S.known[k] = 1; S.stats.stars++; gainIQ(1); } }
+}
+
+/* ---------- ทิกโลก (ทุก 1 วินาที) ---------- */
+function tickWorld(){
+  tickColonies(); tickFactions(); tickEcology(); checkStage(); scanStars();
+  if (UI.tab && UI.tab !== 'map' && UI.tab !== 'tech' && UI.tab !== 'trade' && (S.time|0) % 2 === 0) renderPanel();
+}
+let last = performance.now(), acc1 = 0, accHud = 0, accSave = 0;
+function frame(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  if (S && !S.over && S.started){
+    S.time += dt; acc1 += dt; accHud += dt; accSave += dt;
+    if (acc1 >= 1){ acc1 -= 1; tickWorld(); }
+    if (S.mode === 'ground') updateGround(dt); else updateSpace(dt);
+    updateFx(dt);
+    if (RT.battleAnim && RT.battleAnim.shown < RT.battleAnim.res.rounds.length){ RT.battleAnim.t += dt;
+      if (RT.battleAnim.t > 0.45){ RT.battleAnim.t = 0; RT.battleAnim.shown++; if (UI.tab === 'war') animateBattle(); } }
+    if (accHud > 0.2){ accHud = 0; updateHUD(); }
+    if (accSave > CFG.AUTOSAVE){ accSave = 0; saveGame(); }
+    render();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- เรนเดอร์ ---------- */
+function getPlayerSprite(){
+  const suited = S.mode === 'space' || (has('spacesuit') && BIOMES[curPlanet().biome].hazard);
+  if (suited) return getSpr('astro');
+  const st = stageInfo(); return getSpr(st.spr, st.cloth ? CLOTHES[st.cloth] : null);
+}
+function buildTiles(P){
+  const B = BIOMES[P.biome], rnd = mulberry32(P.seed);
+  const cols = [B.c.deep, B.c.water, B.c.sand, B.c.g1, B.c.g2, B.c.rock, B.c.lava || '#e0461a'];
+  const tiles = [];
+  for (let t=0;t<7;t++){ tiles[t] = [];
+    for (let v=0;v<3;v++){ const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');
+      g.fillStyle = cols[t]; g.fillRect(0,0,16,16);
+      for (let i=0;i<12;i++){ g.fillStyle = shade(cols[t], rnd()<0.5 ? -16 : 12); g.fillRect(rnd()*16|0, rnd()*16|0, t<=1||t===6 ? 3 : 1+(rnd()*2|0), 1); }
+      if (t === 6){ g.fillStyle = '#ffd04a'; g.fillRect(rnd()*14|0, rnd()*14|0, 2, 2); }
+      tiles[t].push(c); } }
+  return tiles;
+}
+const PLANET_SPR = new Map();
+function planetSprite(P){
+  let c = PLANET_SPR.get(P.id); if (c) return c;
+  if (PLANET_SPR.size > 300) PLANET_SPR.clear();
+  const N = 32, B = BIOMES[P.biome]; c = document.createElement('canvas'); c.width = c.height = N+2; const g = c.getContext('2d');
+  const img = g.createImageData(N+2, N+2), d = img.data, R = N/2-0.5;
+  for (let y=0;y<N+2;y++) for (let x=0;x<N+2;x++){
+    const dx = x-1-R, dy = y-1-R, r = Math.hypot(dx,dy), i = (y*(N+2)+x)*4;
+    if (r > R+1.2) continue;
+    if (r > R){ d[i]=8; d[i+1]=8; d[i+2]=12; d[i+3]=255; continue; }
+    const n = fbm(x*0.16, y*0.16, P.seed);
+    let col = n < B.wl ? (B.lavaW ? B.c.lava : B.c.water) : n < B.wl+0.04 ? B.c.sand : n > 0.7 ? B.c.rock : B.c.g1;
+    let [cr,cg,cb] = hexRGB(col); const lit = clamp(1.15 - (dx+dy)/(R*2.4) - (r/R)*0.25, 0.35, 1.2);
+    d[i]=cr*lit; d[i+1]=cg*lit; d[i+2]=cb*lit; d[i+3]=255; }
+  g.putImageData(img, 0, 0); PLANET_SPR.set(P.id, c); return c;
+}
+function render(){
+  ctx.setTransform(1,0,0,1,0,0);
+  if (RT.shake > 0) ctx.translate(rand(-3,3), rand(-3,3));
+  if (S.mode === 'ground') renderGround(); else renderSpace();
+  // เอฟเฟกต์เปลี่ยนฉากแบบไร้รอยต่อ (วงแสงจางหาย)
+  if (RT.trans > 0){ ctx.fillStyle = `rgba(255,255,255,${RT.trans*0.8})`; ctx.fillRect(0,0,VW,VH); }
+}
+const lightCv = document.createElement('canvas'), lightCtx = lightCv.getContext('2d');
+function renderGround(){
+  const P = curPlanet(), Z = CFG.GROUND_ZOOMS[view.gz], TP = T*Z, p = S.player, w = W(P.id);
+  if (RT.tilesPid !== P.id || !RT.tiles){ RT.tiles = buildTiles(P); RT.tilesPid = P.id; }
+  const ox = Math.round(VW/2 - RT.cam.x*Z), oy = Math.round(VH/2 - RT.cam.y*Z);
+  const tx0 = Math.floor(-ox/TP)-1, ty0 = Math.floor(-oy/TP)-1, tx1 = tx0 + Math.ceil(VW/TP)+2, ty1 = ty0 + Math.ceil(VH/TP)+3;
+  const wave = Math.floor(S.time*1.5) % 3;
+  for (let ty=ty0; ty<=ty1; ty++) for (let tx=tx0; tx<=tx1; tx++){
+    const t = tileAt(tx, ty), v = (t<=1||t===6) ? (wave + ((tx*7+ty*13)&1)) % 3 : ((tx*7+ty*13)&3)%3;
+    ctx.drawImage(RT.tiles[t][v % 3], tx*TP+ox, ty*TP+oy, TP, TP);
+  }
+  // รวมสิ่งที่ต้องวาด แล้วเรียงตามแกน Y (ของที่อยู่ล่างวาดทับ)
+  const D = [];
+  const push = (img, x, y, flip, extra)=>D.push(Object.assign({img, x, y, flip}, extra));
+  for (let ty=ty0; ty<=ty1; ty++) for (let tx=tx0; tx<=tx1; tx++){
+    const o = objAt(tx, ty); if (!o) continue;
+    const over = (o==='rock'||o==='ore'||o==='oil') ? null : P.veg;
+    push(getSpr(o, over), tx*T+8, ty*T+15, (tx+ty)&1 && o!=='ore', {shadow: o!=='grass' && o!=='oil'});
+  }
+  for (const s of w.structs){ if (s.tx < tx0-1 || s.tx > tx1+1 || s.ty < ty0-1 || s.ty > ty1+2) continue;
+    push(getSpr(s.type), s.tx*T+8, s.ty*T+15, false, {shadow:true});
+    if (s.type === 'campfire') for (let i=0;i<2;i++) if (Math.random()<0.3) RT.fx.push({x:s.tx*T+8+rand(-3,3), y:s.ty*T+6, vx:rand(-8,8), vy:-30, life:0.5, col:Math.random()<0.5?'#ffb03a':'#ff6a1a', s:2, ring:0, nograv:1}); }
+  // หมู่บ้านของเผ่าต่างๆ
+  for (const fid of P.factions){ const f = getFaction(fid); if (f.conquered || !f.village) continue;
+    const vx = f.village.x*T, vy = f.village.y*T; if (Math.abs(vx-RT.cam.x) > VW/Z+200 || Math.abs(vy-RT.cam.y) > VH/Z+200) continue;
+    const offs = [[-3,-2],[3,-2],[-4,2],[4,2],[0,-4],[0,4]], n = Math.min(offs.length, 2 + Math.floor(f.pop/10));
+    const hutSpr = f.race === 'alien' ? getSpr('ahut', f.over) : getSpr('hut');
+    for (let i=0;i<n;i++) push(hutSpr, vx+offs[i][0]*T, vy+offs[i][1]*T, false, {shadow:true});
+    push(getSpr('totem', f.race==='alien' ? {r:f.over.m} : null), vx, vy, false, {shadow:true, label:f.name, labelCol:f.atWar?'#ff6a6a':'#fff'});
+  }
+  // ชาวอาณานิคม (เดินไปมาให้รู้สึกมีชีวิต)
+  for (const c of S.colonies){ if (c.dead || c.pid !== P.id) continue; const cx = c.tx*T+8, cy = c.ty*T+8;
+    if (Math.abs(cx-RT.cam.x) > VW/Z+200 || Math.abs(cy-RT.cam.y) > VH/Z+200) continue;
+    const n = Math.min(c.pop, 7);
+    const spr = S.stage <= 0 ? getSpr('ape') : S.stage === 1 ? getSpr('hominid') : getSpr('human', {...CLOTHES[S.stage>=4?'cloth2':S.stage>=3?'cloth':'hide'], h:'#5a3a20'});
+    for (let i=0;i<n;i++){ const a = S.time*0.15 + i*1.7, r = 2.5*T + (i%3)*T;
+      const x = cx + Math.cos(a+i)*r, y = cy + Math.sin(a*0.7+i)*r*0.7;
+      push(spr, x, y, Math.sin(a+i) > 0, {shadow:true, small:true}); }
+    push(null, cx, cy-30, false, {label:`${c.name} 👥${c.pop}`, labelCol:'#9ff59f'});
+  }
+  for (const e of RT.ents){
+    let img;
+    if (e.kind === 'animal') img = getSpr(e.spr, e.over, e.flash > 0);
+    else { const f = getFaction(e.fid);
+      if (f.race === 'alien') img = getSpr('alien', f.over, e.flash > 0);
+      else img = getSpr(f.techLvl >= 1 ? 'human' : 'hominid', f.techLvl >= 1 ? {...CLOTHES.hide, h:f.hair, s:'#c08850', S:'#a07040'} : {b:f.hair}, e.flash > 0); }
+    const bob = e.moving ? Math.abs(Math.sin(S.time*12))*1.5 : 0;
+    push(img, e.x, e.y - bob, e.kind === 'animal' ? e.face > 0 : e.face < 0, {shadow:true, hp:e.hp < e.maxHp ? e.hp/e.maxHp : null, hostile:e.hostile || e.state==='chase'});
+  }
+  const s = S.ship;
+  if (s && s.landed && s.landed.pid === P.id) push(getSpr('rocket'), s.landed.tx*T+8, s.landed.ty*T+15, false, {shadow:true, label:'🚀 ยาน', labelCol:'#9fd8ff'});
+  const bob = p.moving ? Math.abs(Math.sin(p.anim*12))*1.5 : 0;
+  push(p.hurt > 0 ? getSpr(getPlayerSpriteName(), null, true) : getPlayerSprite(), p.x, p.y - bob, p.face < 0, {shadow:true, player:true});
+  D.sort((a,b)=>a.y-b.y);
+  for (const d of D){
+    const sx = Math.round(d.x*Z+ox), sy = Math.round(d.y*Z+oy);
+    if (d.img){
+      const iw = d.img.width*Z*(d.small?0.8:1), ih = d.img.height*Z*(d.small?0.8:1);
+      if (d.shadow){ ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx, sy, iw*0.3, Math.max(2, Z*2), 0, 0, TAU); ctx.fill(); }
+      if (d.flip){ ctx.save(); ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.drawImage(d.img, -iw/2, sy-ih, iw, ih); ctx.restore(); }
+      else ctx.drawImage(d.img, Math.round(sx-iw/2), Math.round(sy-ih), iw, ih);
+      if (d.player && has('spear') && !(S.mode==='space')){ ctx.strokeStyle = has('firearms') ? '#333' : '#8a5a2a'; ctx.lineWidth = Math.max(1, Z); ctx.beginPath();
+        const hx = sx + (p.face<0?-1:1)*iw*0.32, hy = sy - ih*0.4; ctx.moveTo(hx, hy+4*Z); ctx.lineTo(hx + (p.face<0?-1:1)*3*Z, hy - 7*Z); ctx.stroke(); }
+      if (d.hp != null){ ctx.fillStyle = '#000'; ctx.fillRect(sx-10*Z/2, sy-ih-4*Z/2-3, 10*Z, 3); ctx.fillStyle = d.hostile ? '#ff5a5a' : '#ffd24a'; ctx.fillRect(sx-10*Z/2, sy-ih-4*Z/2-3, 10*Z*d.hp, 3); }
+      else if (d.hostile){ ctx.fillStyle = '#ff5a5a'; ctx.font = 'bold 12px sans-serif'; ctx.fillText('!', sx-2, sy-ih-2); }
+    }
+    if (d.label){ ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(d.label, sx+1, sy - (d.img?d.img.height*Z:0) - 5); ctx.fillStyle = d.labelCol; ctx.fillText(d.label, sx, sy - (d.img?d.img.height*Z:0) - 6); ctx.textAlign = 'left'; }
+  }
+  renderFx(Z, ox, oy);
+  // มลพิษ / โทนสีอันตรายของไบโอม
+  if (w.pollution > 0.03){ ctx.fillStyle = `rgba(110,100,50,${Math.min(0.35, w.pollution*0.5)})`; ctx.fillRect(0,0,VW,VH); }
+  const hz = BIOMES[P.biome].hazard; if (hz){ ctx.fillStyle = {heat:'rgba(255,80,20,0.07)',cold:'rgba(120,180,255,0.08)',toxic:'rgba(120,200,40,0.09)',vacuum:'rgba(0,0,30,0.1)',rad:'rgba(190,90,255,0.08)'}[hz.t]; ctx.fillRect(0,0,VW,VH); }
+  renderLighting(Z, ox, oy, P);
+  renderIndicators(Z, ox, oy, P);
+}
+function getPlayerSpriteName(){ const suited = has('spacesuit') && BIOMES[curPlanet().biome].hazard; return suited ? 'astro' : stageInfo().spr; }
+function renderFx(Z, ox, oy){
+  for (const b of RT.proj){ ctx.strokeStyle = b.col; ctx.lineWidth = Math.max(2, Z*1.2); ctx.beginPath();
+    const sx = b.x*Z+ox, sy = b.y*Z+oy, l = 0.025; ctx.moveTo(sx, sy); ctx.lineTo(sx - b.vx*l*Z, sy - b.vy*l*Z); ctx.stroke(); }
+  for (const f of RT.fx){ const sx = f.x*Z+ox, sy = f.y*Z+oy;
+    if (f.ring){ ctx.strokeStyle = f.col; ctx.globalAlpha = clamp(f.life*3,0,1); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, (f.s + (0.35-f.life)*40)*Z*0.5, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+    else { ctx.fillStyle = f.col; const s = f.s*Z*0.7; ctx.fillRect(sx-s/2, sy-s/2, s, s); } }
+  ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+  for (const t of RT.texts){ const sx = t.x*Z+ox, sy = t.y*Z+oy; ctx.globalAlpha = clamp(t.life*1.5,0,1); ctx.fillStyle = '#000'; ctx.fillText(t.text, sx+1, sy+1); ctx.fillStyle = t.col; ctx.fillText(t.text, sx, sy); }
+  ctx.globalAlpha = 1; ctx.textAlign = 'left';
+}
+function renderLighting(Z, ox, oy, P){
+  const dk = darkness(); if (dk <= 0.02) return;
+  const sc = 4; lightCv.width = Math.ceil(VW/sc); lightCv.height = Math.ceil(VH/sc);
+  const g = lightCtx; g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(6,8,28,${dk})`; g.fillRect(0,0,lightCv.width,lightCv.height);
+  g.globalCompositeOperation = 'destination-out';
+  const light = (x, y, r)=>{ const sx = (x*Z+ox)/sc, sy = (y*Z+oy)/sc, rr = r*Z/sc; const gr = g.createRadialGradient(sx,sy,0,sx,sy,rr);
+    gr.addColorStop(0,'rgba(0,0,0,1)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(sx-rr, sy-rr, rr*2, rr*2); };
+  light(S.player.x, S.player.y-8, has('electricity') ? 110 : 70);
+  for (const s of W(P.id).structs) if (s.type === 'campfire' || s.type === 'house' || s.type === 'factory' || s.type === 'lab') light(s.tx*T+8, s.ty*T+8, s.type==='campfire' ? 120 : 70);
+  for (const b of RT.proj) light(b.x, b.y, 30);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(lightCv, 0, 0, VW, VH); ctx.imageSmoothingEnabled = false;
+}
+/* ลูกศรขอบจอชี้ไปยังยาน/อาณานิคม/หมู่บ้าน */
+function edgeArrow(x, y, Z, ox, oy, col, label){
+  const sx = x*Z+ox, sy = y*Z+oy; if (sx > 20 && sx < VW-20 && sy > 20 && sy < VH-20) return;
+  const cx = VW/2, cy = VH/2, a = Math.atan2(sy-cy, sx-cx), m = 34;
+  const ex = clamp(cx + Math.cos(a)*VW, m, VW-m), ey = clamp(cy + Math.sin(a)*VH, m+60, VH-m-40);
+  ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(-6,-7); ctx.lineTo(-6,7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  ctx.font = '10px sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(label, ex-15+1, ey+19); ctx.fillStyle = col; ctx.fillText(label, ex-15, ey+18);
+}
+function renderIndicators(Z, ox, oy, P){
+  const p = S.player, dist = (x,y)=>Math.round(Math.sqrt(d2(p.x,p.y,x,y))/T);
+  for (const c of S.colonies) if (!c.dead && c.pid === P.id) edgeArrow(c.tx*T, c.ty*T, Z, ox, oy, '#7dff7d', `🏘️${dist(c.tx*T,c.ty*T)}`);
+  for (const fid of P.factions){ const f = getFaction(fid); if (f.conquered || !f.village) continue;
+    if (f.met || dist(f.village.x*T, f.village.y*T) < 90) edgeArrow(f.village.x*T, f.village.y*T, Z, ox, oy, f.atWar ? '#ff5a5a' : '#ffaa44', `🛖${dist(f.village.x*T,f.village.y*T)}`); }
+  const s = S.ship; if (s && s.landed && s.landed.pid === P.id) edgeArrow(s.landed.tx*T, s.landed.ty*T, Z, ox, oy, '#9fd8ff', `🚀${dist(s.landed.tx*T,s.landed.ty*T)}`);
+}
+function renderSpace(){
+  const Z = CFG.SPACE_ZOOMS[view.sz], s = S.ship, cx = RT.cam.x, cy = RT.cam.y;
+  ctx.fillStyle = '#03040b'; ctx.fillRect(0,0,VW,VH);
+  // ดาวพื้นหลังแบบพารัลแลกซ์
+  for (const [f, cs, col] of [[0.05,120,'#556'],[0.15,150,'#889'],[0.35,190,'#ccd']]){
+    const ox = cx*f, oy = cy*f, gx0 = Math.floor((ox - VW/2)/cs), gy0 = Math.floor((oy - VH/2)/cs);
+    ctx.fillStyle = col;
+    for (let j=gy0; j<=gy0+Math.ceil(VH/cs)+1; j++) for (let i=gx0; i<=gx0+Math.ceil(VW/cs)+1; i++){
+      const h = hash3(i, j, cs); if (h > 0.8) continue;
+      const x = i*cs + hash3(i,j,cs+1)*cs - ox + VW/2, y = j*cs + hash3(i,j,cs+2)*cs - oy + VH/2; ctx.fillRect(x|0, y|0, h<0.1?2:1, h<0.1?2:1); }
+  }
+  const toS = (x,y)=>[(x-cx)*Z + VW/2, (y-cy)*Z + VH/2];
+  const R = Math.min(5, Math.ceil(Math.max(VW,VH)/2/Z/CFG.SECTOR)+1), sx0 = Math.floor(cx/CFG.SECTOR), sy0 = Math.floor(cy/CFG.SECTOR);
+  for (let j=-R;j<=R;j++) for (let i=-R;i<=R;i++){
+    const st = starAt(sx0+i, sy0+j); if (!st) continue;
+    const [x, y] = toS(st.x, st.y); if (x < -400 || x > VW+400 || y < -400 || y > VH+400) continue;
+    const rr = Math.max(2, st.r*Z);
+    const gr = ctx.createRadialGradient(x,y,0,x,y,rr*3); gr.addColorStop(0, st.color); gr.addColorStop(0.3, st.color+'88'); gr.addColorStop(1, st.color+'00');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x,y,rr*3,0,TAU); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x,y,rr*0.6,0,TAU); ctx.fill();
+    if (Z >= 0.2){ ctx.font = '11px sans-serif'; ctx.fillStyle = starKnown(st) ? '#ffe9a8' : '#778'; ctx.fillText(starKnown(st) ? st.name : '???', x+rr+4, y-rr); }
+    for (let k=0;k<st.n;k++){ const P = getPlanet(st.sx, st.sy, k), pos = planetPos(P), [px, py] = toS(pos.x, pos.y), pr = pRad(P)*Z;
+      if (Z >= 0.2){ ctx.strokeStyle = '#ffffff12'; ctx.beginPath(); ctx.arc(x, y, P.orbitR*Z, 0, TAU); ctx.stroke(); }
+      if (pr < 1.2){ ctx.fillStyle = BIOMES[P.biome].c.g1; ctx.fillRect(px-1, py-1, 2, 2); continue; }
+      ctx.drawImage(planetSprite(P), px-pr, py-pr, pr*2, pr*2);
+      const col = S.colonies.some(c=>!c.dead && c.pid === P.id);
+      if (Z >= 0.4 && starKnown(st)){ ctx.font = '10px sans-serif'; ctx.fillStyle = col ? '#7dff7d' : P.factions.length ? '#ffaa44' : '#aab'; ctx.fillText(P.name + (col?' 🏘️':''), px+pr+3, py+3); }
+      if (RT.nearPlanet === P){ ctx.strokeStyle = '#ffcc4d'; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.arc(px, py, pr+8, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+    }
+  }
+  // โจรสลัด
+  for (const pi of RT.pirates){ const [x, y] = toS(pi.x, pi.y), img = getSpr('pirate'), sz = Math.max(10, 18*Z*1.4);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(pi.a + Math.PI/2); ctx.drawImage(img, -sz/2, -sz/2, sz, sz); ctx.restore();
+    ctx.fillStyle = '#000'; ctx.fillRect(x-12, y-sz/2-6, 24, 3); ctx.fillStyle = '#f55'; ctx.fillRect(x-12, y-sz/2-6, 24*pi.hp/pi.maxHp, 3); }
+  for (const b of RT.proj){ const [x, y] = toS(b.x, b.y); ctx.strokeStyle = b.col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - b.vx*0.03*Z, y - b.vy*0.03*Z); ctx.stroke(); }
+  for (const f of RT.fx){ const [x, y] = toS(f.x, f.y); ctx.fillStyle = f.col; ctx.fillRect(x-1.5, y-1.5, 3, 3); }
+  // ยานผู้เล่น
+  const [shx, shy] = toS(s.x, s.y), img = getSpr('rocket'), sz = Math.max(14, 20*Z*1.3);
+  ctx.save(); ctx.translate(shx, shy); ctx.rotate(s.a + Math.PI/2);
+  if (RT.thrust > 0){ ctx.fillStyle = Math.random()<0.5 ? '#ffb03a' : '#ff5a1a'; const fl = sz*(0.3+RT.thrust*0.5)*(RT.warp?2:1); ctx.beginPath(); ctx.moveTo(-sz*0.18, sz*0.42); ctx.lineTo(sz*0.18, sz*0.42); ctx.lineTo(0, sz*0.42+fl); ctx.fill(); }
+  ctx.drawImage(img, -sz/2, -sz/2, sz, sz); ctx.restore();
+  // ลูกศรจุดหมาย
+  if (S.waypoint){ const P = planetById(S.waypoint.id);
+    if (P){ const pos = planetPos(P), a = Math.atan2(pos.y-s.y, pos.x-s.x), dd = Math.hypot(pos.x-s.x, pos.y-s.y);
+      ctx.save(); ctx.translate(shx + Math.cos(a)*50, shy + Math.sin(a)*50); ctx.rotate(a); ctx.fillStyle = '#ffcc4d'; ctx.strokeStyle = '#000';
+      ctx.beginPath(); ctx.moveTo(12,0); ctx.lineTo(-6,-8); ctx.lineTo(-6,8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.font = '11px sans-serif'; ctx.fillStyle = '#ffcc4d'; ctx.fillText(`🎯 ${P.name} ${(dd/CFG.SECTOR).toFixed(1)} เซกเตอร์ (~${Math.ceil(dd/100*(RT.warp?1.1:0.55)*(has('warp')?0.6:1)/ (shipStats().speed/100))} ⛽)`, 10, VH - 10 - (VW < 600 ? 190 : 10)); } }
+  if (RT.nearPlanet){ const P = RT.nearPlanet; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(`กด 🤝 ลงจอด ${P.name}`, VW/2+1, VH*0.28+1);
+    ctx.fillStyle = '#ffcc4d'; ctx.fillText(`กด 🤝 ลงจอด ${P.name}`, VW/2, VH*0.28);
+    ctx.font = '11px sans-serif'; ctx.fillStyle = '#ccd'; ctx.fillText(`${BIOMES[P.biome].n} • อันตราย ${P.danger}/10 • น่าอยู่ ${Math.round(P.habit*100)}%${P.factions.length?' • มีอารยธรรม':''}`, VW/2, VH*0.28+16); ctx.textAlign = 'left'; }
+}
+
+/* ---------- HUD ---------- */
+function updateHUD(){
+  const p = S.player, space = S.mode === 'space';
+  if (space){ const st = shipStats(); $('hpIco').textContent = '🛡️'; $('fdIco').textContent = '⛽';
+    $('hpb').style.width = clamp(S.ship.hull/st.maxHull,0,1)*100+'%'; $('fdb').style.width = clamp(S.ship.fuel/st.maxFuel,0,1)*100+'%'; }
+  else { $('hpIco').textContent = '❤️'; $('fdIco').textContent = '🍖';
+    $('hpb').style.width = clamp(p.hp/maxHp(),0,1)*100+'%'; $('fdb').style.width = clamp(p.food/100,0,1)*100+'%'; }
+  $('hudStage').textContent = `${stageInfo().n} • IQ ${Math.round(S.iq)}${S.ep>0?' • EP '+S.ep:''}`;
+  const day = Math.floor(S.time/CFG.DAY_LEN)+1;
+  if (space){ const sx = Math.floor(S.ship.x/CFG.SECTOR), sy = Math.floor(S.ship.y/CFG.SECTOR);
+    $('hudLoc').textContent = `🌌 อวกาศ [${sx},${sy}] • วัน ${day} • ❤️${Math.round(p.hp)} 🍖${Math.round(p.food)}`; }
+  else { const P = curPlanet(); $('hudLoc').textContent = `🪐 ${P.name} (${BIOMES[P.biome].n}) • วัน ${day} ${isNight()?'🌙':'☀️'}`; }
+  const warn = [];
+  if (p.food < 20) warn.push('หิวมาก! กด 🍖');
+  if (!space && BIOMES[curPlanet().biome].hazard && !has('spacesuit')) warn.push('⚠️ '+BIOMES[curPlanet().biome].hazard.n);
+  if (Object.values(S.factions).some(f=>f.atWar && !f.conquered)) warn.push('⚔️ สงคราม');
+  if (space && S.ship.fuel < 15) warn.push('⛽ ใกล้หมด');
+  $('hudWarn').textContent = warn.join(' • ');
+  const show = ['wood','stone','food','fiber','ore','metal','crystal','fuel','chip','hide'].filter(r=>(p.inv[r]||0) >= 1).slice(0,7);
+  $('hudRes').innerHTML = show.map(r=>`<span>${icoHTML(r)}${Math.floor(p.inv[r])}</span>`).join('') + (S.credits >= 1 ? `<span>💰${Math.floor(S.credits)}</span>` : '');
+  const c = contextInfo(); $('bLabel').textContent = c.label; $('btnB').firstChild.textContent = c.ico || '🤝';
+  $('aLabel').textContent = space ? 'ยิง' : 'ตี/เก็บ'; $('btnA').firstChild.textContent = space ? '🔫' : (has('firearms') ? '🔫' : has('bow') ? '🏹' : has('spear') ? '🗡️' : '✊');
+  $('btnEat').classList.toggle('hidden', false); $('btnBuild').classList.toggle('hidden', space || !has('fire'));
+  $('btnWarp').classList.toggle('hidden', !(space && has('warp')));
+}
+
+/* ---------- เริ่มเกม ---------- */
+function drawTitleArt(){
+  const cv = $('titleArt'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0,0,cv.width,cv.height);
+  const seq = [['ape'],['hominid'],['human',CLOTHES.hide],['human',CLOTHES.cloth],['astro'],['rocket']];
+  seq.forEach(([n,o],i)=>g.drawImage(getSpr(n,o), 4 + i*23, 40-getSpr(n,o).height-2));
+}
+function startGame(fresh){
+  if (fresh || !loadGame()) newGame();
+  S.over = false; S.started = true;
+  RT.ents = []; RT.proj = []; RT.pirates = []; RT.fx = []; RT.texts = []; RT.chunks.clear(); RT.tiles = null; RT.battleAnim = null;
+  if (S.mode === 'space' && !S.ship){ S.mode = 'ground'; }
+  if (S.mode === 'ground'){ rebuildStructIdx(); RT.cam.x = S.player.x; RT.cam.y = S.player.y; }
+  else { RT.cam.x = S.ship.x; RT.cam.y = S.ship.y; }
+  for (const fid in S.factions) getFaction(fid);
+  $('title').classList.add('hidden'); $('over').classList.add('hidden');
+  updateHUD();
+  if (fresh) toast('🐒 เดินด้วยจอยซ้าย • ✊ ตีต้นไม้/หิน/สัตว์ • 🍖 กิน • 🔬 ลองทดลองผสมหิน+ไม้', 'big');
+}
+$('btnNew').onclick = ()=>{ try{ if (localStorage.getItem(CFG.SAVE_KEY) && !confirm('เริ่มใหม่จะลบเซฟเดิม ตกลง?')) return; localStorage.removeItem(CFG.SAVE_KEY);}catch(e){} startGame(true); };
+$('btnCont').onclick = ()=>startGame(false);
+$('btnRestart').onclick = ()=>{ $('over').classList.add('hidden'); startGame(true); };
+try { if (!localStorage.getItem(CFG.SAVE_KEY)) $('btnCont').classList.add('hidden'); } catch(e){ $('btnCont').classList.add('hidden'); }
+addEventListener('visibilitychange', ()=>{ if (document.hidden) saveGame(); });
+drawTitleArt();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
