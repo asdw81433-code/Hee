@@ -179,7 +179,18 @@ Wanted: crimes from world_event / police_report -> stars; dispatches cruisers (P
 - **Missions**: `MissionManager` runs async step scripts (`_m_<id>`) on top of `_until(cond, bad, timeout)`. That helper fails the mission when you black out, get arrested, a mission vehicle is wrecked, the timer runs out or the mission is cancelled. `MissionMarker` triggers on entering (after having been outside), and optionally only in a vehicle or once stopped. `RouteDriver` drives the race rivals, fleeing cars and chasing police cars. Side jobs (taxi, vigilante) reuse the same helpers.
 - **Radio**: each station renders 8 bars of PCM in a WorkerThreadPool task the first time you tune in (`Radio.render`), then loops.
 
-## 9. Roadmap (next phases)
+## 9. Update 0.6 (island, interiors, street life, explosives)
+
+- **Island map**: `CityMap` is now a 23x20 grid (`GI -9..13`, `GJ -12..7`) and every cell outside the land mask is `sea`. `height_at` blends the old hills (which end in the Calder Cliffs) with a coastline built from distance fields: "soft" shores (`_rect_d` to beach rectangles, sand slope) and "hard" quay walls (the harbour and Ardent Island). `water_level_at` returns the Grand Park pond, the river between the Calder Dam (`RIVER_NORTH`) and the coastal bridge (`RIVER_SOUTH`), or the sea, and -100 on dry land. `WorldTerrain.water()` is a sea plane cut around the river strip, plus the river and pond meshes. The world shader adds wave normals and a fresnel sky tint to water.
+- **Generators**: `IslandBlocks` (extends `DistrictBlocks`) adds Ardent Island's block types and Grand Park's `gp_*` open cells. The dispatch goes through `_build_type` / `_build_open_type`, which fall back to the parent class. `_unit()` builds an **enterable** ground floor: a hollow shell, glass fronts, a `Door`, `_furnish()` by style (shop, store, cafe, restaurant, bar, office, lobby, hall, gallery, barber, laundry) with seats and work/browse spots, interior lights, `add_place(enterable)` and `add_interior`. `_bands()` / `_upper()` add cheap upper floors (one glass band per floor; the shader draws the panes). The skyline HLOD is split into 2x2-cell chunks so `visibility_range_begin` works per area.
+- **No popping**: `Game.in_view(pos)` tests the camera frustum. `NPCManager._update_lod` never releases a body that is on screen (soft cap `max_bodies + 8`) and never assigns a new body on screen within 32 m. `Traffic` only despawns cars that are off screen.
+- **Street life**: `Talk` holds every Thai line (with ครับ/ค่ะ and ผม/ฉัน by gender). `HumanoidBody.say()` shows a fixed-size `Label3D` bubble. `StreetPerson` is a driver who stepped out: after a crash, `TrafficDriver._start_incident()` puts both drivers out (`get_out`) and they argue, maybe fight, then walk back and `resume()`. A carjacked driver runs or fights, and a rider thrown off a bike walks back to the bike.
+- **Police**: officers only home in on the player when the force can see them (`Wanted.seen_now` / line of sight); otherwise they search random points around `last_seen`. At 3+ stars `Wanted._roadblock()` parks two cruisers across a road 90-180 m ahead of a fleeing car, with officers behind them.
+- **Explosives**: `Projectile` (RigidBody3D) is a grenade (bounces, fuse), molotov (shatters into `Explosives.fire_pool`) or rocket (straight, smoke trail). `Explosives.explode()` adds a fireball, light, shock-wave sphere, scorch mark and sound; EXPLOSION impacts throw people into ragdoll, and vehicles take dents, broken glass, fire and chain explosions; the camera shakes.
+- **Carry**: `Carry` (child of the player, itself an interactable) finds downed humanoids. Carrying drives the ragdoll's hips and upper chest toward shoulder anchors with velocities, so the body stays physical and swings as you walk.
+- **Clothing prints**: `shaders/character.gdshader` replaces the shared material. Clothing is recognised by its exact vertex colour (uniforms `top_col` / `jacket_col` / `pants_col`) and 19 patterns are drawn in model space, so the mesh is untouched. `CharacterAppearance._randomize_prints()` picks prints and dyed hair from its own RNG.
+
+## 10. Roadmap (next phases)
 
 | Phase | Content | Status |
 |---|---|---|
@@ -193,5 +204,6 @@ Wanted: crimes from world_event / police_report -> stars; dispatches cruisers (P
 | 7 | Phone UI: contacts, messages, map, social feed, bank, jobs, calendar, camera | |
 | 8 / P4 | Police: wanted levels, witness reports, cruisers, officers on foot, helicopter, arrests, escape; injuries + blood | ✅ |
 | P1 | 10 districts, 104 blocks, terrain, Route 9, bridges, two-pass generation + streaming, map | ✅ |
+| 0.6 | Island map + Ardent Island (19 districts, 161 blocks), 70 interiors, Thai speech, crash arguments, police search/roadblocks, explosives, carry, prints | ✅ |
 | 9 | Activities, collectibles, NPC Creator | |
 | 10 | Optimization on real devices, Android build, bug fixing | |

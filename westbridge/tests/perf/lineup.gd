@@ -46,6 +46,21 @@ func _ready() -> void:
 				_spawn(a, Vector3((i - 2.5) * 0.82, 0, 0), 0, 0.0)
 			cam.fov = 36
 			cam.look_at_from_position(Vector3(0, 1.1, 4.9), Vector3(0, 0.95, 0))
+		"prints":
+			# clothing prints from the character shader (no mesh changes)
+			var pats := [1, 4, 5, 7, 9, 12, 16, 17]
+			for i in pats.size():
+				var rng := RandomNumberGenerator.new()
+				rng.seed = 100 + i * 7
+				var a := CharacterAppearance.new().randomize_look(rng, i % 2, 28)
+				a.top_pattern = pats[i]
+				a.top_color2 = CharacterAppearance.CLOTH_COLORS[(i * 5 + 1) % CharacterAppearance.CLOTH_COLORS.size()]
+				a.pants_pattern = [13, 0, 4, 0, 7, 13, 0, 11][i]
+				a.pants_color2 = a.pants_color.lightened(0.3)
+				a.jacket = 0
+				_spawn(a, Vector3((i - 3.5) * 0.78, 0, 0), 0, deg_to_rad(randf_range(-10, 10)))
+			cam.fov = 38
+			cam.look_at_from_position(Vector3(0, 1.15, 5.6), Vector3(0, 0.95, 0))
 		_:
 			for i in LOOKS.size():
 				_person(LOOKS[i][0], LOOKS[i][1], Vector3((i - 3.5) * 0.78, 0, 0), 0, deg_to_rad(randf_range(-12, 12)))

@@ -14,9 +14,18 @@ const WEAPONS := {
 		"recoil": 0.45, "hold": "hold_rifle_low", "aim_hold": "hold_aim_rifle", "ammo": "ammo_shotgun", "price": 900, "sound": 0.65},
 	"rifle": {"name": "Carbine rifle", "kind": "gun", "damage": 26.0, "rate": 7.0, "range": 120.0, "spread": 1.0, "force": 110.0, "mag": 30, "reload": 2.0, "auto": true,
 		"recoil": 0.16, "hold": "hold_rifle_low", "aim_hold": "hold_aim_rifle", "ammo": "ammo_rifle", "price": 2600, "sound": 0.85},
+	"knife": {"name": "Combat knife", "kind": "melee", "damage": 30.0, "rate": 2.2, "range": 1.5, "force": 55.0, "hold": "none", "aim_hold": "none", "price": 60, "cut": true},
+	"revolver": {"name": ".44 Revolver", "kind": "gun", "damage": 42.0, "rate": 1.6, "range": 80.0, "spread": 0.8, "force": 150.0, "mag": 6, "reload": 2.2, "auto": false,
+		"recoil": 0.42, "hold": "hold_gun_low", "aim_hold": "hold_aim_pistol", "ammo": "ammo_revolver", "price": 650, "sound": 0.75},
+	"sniper": {"name": "Marksman rifle", "kind": "gun", "damage": 95.0, "rate": 0.8, "range": 280.0, "spread": 0.12, "force": 240.0, "mag": 5, "reload": 2.8, "auto": false,
+		"recoil": 0.6, "hold": "hold_rifle_low", "aim_hold": "hold_aim_rifle", "ammo": "ammo_sniper", "price": 4200, "sound": 0.55, "zoom": 2.4},
+	"grenade": {"name": "Grenade", "kind": "throw", "damage": 120.0, "rate": 0.9, "range": 30.0, "force": 0.0, "hold": "none", "aim_hold": "none", "price": 150, "pack": 3, "fuse": 2.6, "radius": 8.0},
+	"molotov": {"name": "Molotov cocktail", "kind": "throw", "damage": 6.0, "rate": 0.9, "range": 25.0, "force": 0.0, "hold": "none", "aim_hold": "none", "price": 80, "pack": 3, "radius": 4.5},
+	"rpg": {"name": "RPG launcher", "kind": "launcher", "damage": 160.0, "rate": 0.5, "range": 300.0, "spread": 0.3, "force": 0.0, "mag": 1, "reload": 3.0, "auto": false,
+		"recoil": 0.7, "hold": "hold_rifle_low", "aim_hold": "hold_aim_rifle", "ammo": "ammo_rocket", "price": 9500, "sound": 0.5, "radius": 9.0},
 }
-const AMMO := {"ammo_pistol": 24, "ammo_smg": 60, "ammo_shotgun": 12, "ammo_rifle": 60}   ## rounds per box
-const ORDER := ["fists", "bat", "pistol", "smg", "shotgun", "rifle"]
+const AMMO := {"ammo_pistol": 24, "ammo_smg": 60, "ammo_shotgun": 12, "ammo_rifle": 60, "ammo_revolver": 18, "ammo_sniper": 10, "ammo_rocket": 2}   ## rounds per box
+const ORDER := ["fists", "knife", "bat", "pistol", "revolver", "smg", "shotgun", "rifle", "sniper", "grenade", "molotov", "rpg"]
 
 
 static func get_def(id: String) -> Dictionary:

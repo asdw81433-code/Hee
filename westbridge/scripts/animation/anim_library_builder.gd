@@ -323,4 +323,7 @@ static func _build() -> AnimationLibrary:
 	add.call("hold_bat", _clip("hold_bat", 1.0, true, [[0.0, bat], [1.0, bat]]))
 	var steer := P({"RUA": Vector3(-72, 0, -14), "RLA": Vector3(-34, 0, 0), "LUA": Vector3(-72, 0, 14), "LLA": Vector3(-34, 0, 0), "RH": Vector3(-10, 0, 10), "LH": Vector3(-10, 0, -10)})
 	add.call("hold_steer", _clip("hold_steer", 1.0, true, [[0.0, steer], [1.0, steer]]))
+	# fireman's carry: right arm up over the shoulder holding the legs, slight lean forward
+	var shoulder := P({"RUA": Vector3(-118, 0, -18), "RLA": Vector3(-64, 0, 0), "RH": Vector3(-10, 0, 0), "LUA": Vector3(-12, 0, 12), "LLA": Vector3(-22, 0, 0), "S": Vector3(8, 0, 0), "C": Vector3(4, 0, 0)})
+	add.call("hold_shoulder", _clip("hold_shoulder", 1.0, true, [[0.0, shoulder], [1.0, shoulder]]))
 	return lib

@@ -105,7 +105,7 @@ func buy(id: String, p: Place) -> String:
 func _buy_gear(id: String, kind: String, p: Place) -> String:
 	var pl: PlayerController = world.player
 	var price := ItemDB.price_at(id, p)
-	if kind == "weapon" and pl.arsenal.has(id):
+	if kind == "weapon" and pl.arsenal.has(id) and String(WeaponDB.get_def(id).kind) != "throw":
 		return "You already have a %s" % ItemDB.item_name(id)
 	if kind == "ammo" and not pl.arsenal.add_ammo(id, 0):
 		return "You don't have a gun for that ammo"

@@ -2,7 +2,7 @@ class_name CityBuilder
 extends RefCounted
 ## Builds WESTBRIDGE in two passes:
 ##
-## 1. DATA PASS (at load, every cell of the 17x12 grid): runs the block / district
+## 1. DATA PASS (at load, every cell of the 23x20 island grid): runs the block / district
 ##    generators with geometry disabled to create places, jobs, the pedestrian
 ##    network, lamp positions and the low-detail skyline (HLOD). Each cell uses its
 ##    own deterministic seed (CityMap.cell_seed).
@@ -20,7 +20,7 @@ var places: Array = []
 var lamp_positions: Array = []
 var interior_light_positions: Array = []
 var rng := RandomNumberGenerator.new()
-var skyline := GeoBatch.new()
+var skyline: Dictionary = {}           ## Vector2i chunk (2x2 cells) -> GeoBatch of HLOD boxes
 var player_spawn: Vector3 = Vector3.ZERO
 var player_home: Place
 var block_rings: Dictionary = {}       ## Vector2i -> ring node ids
@@ -73,15 +73,20 @@ func build(parent: Node3D, p_seed: int = 1984) -> void:
 	var far_mi := far.to_instance("FarGround")
 	far_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(far_mi)
-	root.add_child(WorldTerrain.outer_ring())
+	var outer := WorldTerrain.outer_ring()
+	if outer:
+		root.add_child(outer)
 	root.add_child(WorldTerrain.water())
 	root.add_child(WorldTerrain.world_bounds())
 	_build_backdrop()
 	_build_forest()
-	var sky_mi := skyline.to_instance("Skyline")
-	sky_mi.visibility_range_begin = view_distance - 25.0
-	sky_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(sky_mi)
+	# One HLOD instance per 2x2-cell chunk, so the boxes only show where the real
+	# buildings are out of range (a single map-wide instance would overlap them).
+	for ck in skyline.keys():
+		var sky_mi := (skyline[ck] as GeoBatch).to_instance("Skyline_%d_%d" % [ck.x, ck.y])
+		sky_mi.visibility_range_begin = view_distance - 25.0
+		sky_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(sky_mi)
 
 
 # ------------------------------------------------------------------ data pass
@@ -96,9 +101,9 @@ func _run_generator(key: Vector2i) -> void:
 	if CityMap.is_original_town(key.x, key.y):
 		CityBlocks.new(self).build_block(key.x, key.y)
 	elif CityMap.cell_kind(key.x, key.y) == "block":
-		DistrictBlocks.new(self).build_block(key.x, key.y)
+		IslandBlocks.new(self).build_block(key.x, key.y)
 	else:
-		DistrictBlocks.new(self).build_open_cell(key.x, key.y)
+		IslandBlocks.new(self).build_open_cell(key.x, key.y)
 
 
 ## One graph node per road intersection (used by rural paths, bridges, crossings).
@@ -252,7 +257,10 @@ func sign_label(parent: Node3D, text: String, pos: Vector3, yaw: float, size: in
 func add_to_skyline(center: Vector3, size: Vector3, color: Color, kind: int) -> void:
 	if not data_mode:
 		return
-	skyline.abox(center + Vector3(0, size.y * 0.5, 0), size, color, kind, 0.0, 0.5)
+	var ck := Vector2i(int(floor(center.x / (CityMap.PITCH * 2.0))), int(floor(center.z / (CityMap.PITCH * 2.0))))
+	if not skyline.has(ck):
+		skyline[ck] = GeoBatch.new()
+	(skyline[ck] as GeoBatch).abox(center + Vector3(0, size.y * 0.5, 0), size, color, kind, 0.0, 0.5)
 
 
 ## Forest pine at a world position (data pass only; collision comes with the cell).
@@ -315,7 +323,7 @@ func load_cell(key: Vector2i) -> void:
 	# Terrain, roads, trees and tree collision of the cell.
 	var tb := GeoBatch.new()
 	var cols := ColliderSet.new()
-	if CityMap.cell_kind(key.x, key.y) != "block":
+	if CityMap.cell_kind(key.x, key.y) != "block" and not WorldTerrain.cell_is_deep(key.x, key.y):
 		WorldTerrain.build_cell_ground(tb, key.x, key.y)
 	RoadBuilder.build_cell(tb, cols, key.x, key.y, [])
 	if not tb.is_empty():
@@ -473,15 +481,16 @@ func _build_backdrop() -> void:
 	var brng := RandomNumberGenerator.new()
 	brng.seed = world_seed + 7
 	var centre := CityMap.world_rect().get_center()
-	for k in 26:
-		var a := TAU * k / 26.0 + brng.randf_range(-0.08, 0.08)
+	# Distant hazy coastlines and islands far across the sea (open ocean to the south-east).
+	for k in 30:
+		var a := TAU * k / 30.0 + brng.randf_range(-0.08, 0.08)
 		var dir := Vector2(cos(a), sin(a))
-		if dir.y > 0.35:
-			continue    # open sea to the south
-		var dist := brng.randf_range(1000, 1200)
+		if dir.y > 0.15 or (dir.x > 0.55 and dir.y > -0.6):
+			continue
+		var dist := brng.randf_range(1250, 1450)
 		var p := centre + dir * dist
-		var h := brng.randf_range(120, 260)
-		var r := brng.randf_range(200, 320)
+		var h := brng.randf_range(35, 120)
+		var r := brng.randf_range(140, 260)
 		var col := Color(0.32, 0.42, 0.36).lerp(Color(0.45, 0.52, 0.6), brng.randf())
 		b.cylinder(Vector3(p.x, h * 0.5 - 5.0, p.y), brng.randf_range(10, 40), r, h, col, K.GRASS, 9)
 	var mi := b.to_instance("Mountains")

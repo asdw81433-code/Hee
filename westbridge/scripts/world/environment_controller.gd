@@ -225,7 +225,11 @@ func _update_sky(delta: float, instant: bool) -> void:
 	env.background_energy_multiplier = lerpf(1.0, 0.5, night)
 	env.fog_light_color = hor.lerp(Color(0.7, 0.72, 0.75), foggy * (1.0 - night))
 	# clear air reaches ~the view distance; fog / rain pull it in
-	var base_density := 1.1 / maxf(_view_dist * 2.2, 200.0)
+	var base_density := 0.8 / maxf(_view_dist * 2.8, 280.0)
+	# From high up (aircraft, rooftops) the air is clearer so the whole island shows.
+	var cam := camera_ref if camera_ref else get_viewport().get_camera_3d()
+	if cam:
+		base_density *= lerpf(1.0, 0.45, clampf((cam.global_position.y - 30.0) / 260.0, 0.0, 1.0))
 	env.fog_density = lerpf(base_density, 0.03, foggy) + rainy * 0.006
 	env.fog_light_energy = lerpf(1.0, 0.4, night)
 	# Wet streets dry slowly after rain.

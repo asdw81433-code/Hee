@@ -26,6 +26,9 @@ var _gunfire_event_t: float = 0.0
 var _melee_pending: float = -1.0
 
 
+var _throw_pending: float = -1.0
+
+
 func setup(p: PlayerController) -> void:
 	player = p
 	name = "Arsenal"
@@ -36,7 +39,11 @@ func def() -> Dictionary:
 
 
 func is_gun() -> bool:
-	return String(def().kind) == "gun"
+	return String(def().kind) in ["gun", "launcher"]
+
+
+func is_throwable() -> bool:
+	return String(def().kind) == "throw"
 
 
 func has(id: String) -> bool:
@@ -49,10 +56,12 @@ func give(id: String) -> void:
 	if not owned.has(id):
 		owned[id] = 0
 	var d := WeaponDB.get_def(id)
-	if d.kind == "gun":
+	if d.kind in ["gun", "launcher"]:
 		if not mag.has(id):
 			mag[id] = int(d.mag)
 		owned[id] = int(owned[id]) + int(d.mag) * 2
+	elif d.kind == "throw":
+		owned[id] = int(owned[id]) + int(d.get("pack", 3))
 	equip(id)
 
 
@@ -79,11 +88,13 @@ func apply_labels() -> void:
 	if player and player.vehicle != null:
 		return
 	var k := String(def().kind)
-	PlayerInput.button_labels = {"attack": "FIRE", "block": "AIM"} if k == "gun" else ({"attack": "SWING", "block": "BLOCK"} if current == "bat" else {})
+	PlayerInput.button_labels = {"attack": "FIRE", "block": "AIM"} if k in ["gun", "launcher"] else ({"attack": "THROW", "block": "AIM"} if k == "throw" else ({"attack": "SWING" if current == "bat" else "STAB", "block": "BLOCK"} if k == "melee" and current != "fists" else {}))
 	EventBus.controls_layout_changed.emit()
 
 
 func ammo_text() -> String:
+	if is_throwable():
+		return "%s  x%d" % [def().name, int(owned.get(current, 0))]
 	if not is_gun():
 		return String(def().name)
 	return "%s  %d / %d%s" % [def().name, int(mag.get(current, 0)), int(owned.get(current, 0)), "  RELOADING" if _reload_t > 0.0 else ""]
@@ -116,11 +127,18 @@ func update(delta: float) -> void:
 		if _reload_t <= 0.0:
 			_reload_t = 0.0
 			_finish_reload()
+	if player.carry and player.carry.is_carrying():
+		aiming = false
+		player.model.animator.set_hold("hold_shoulder")
+		if _gun:
+			_gun.visible = false
+		return       # hands full
 	var d := def()
 	var gun := is_gun()
-	aiming = (gun or current == "bat") and PlayerInput.block and player.phys.has_control() and not player.control_locked
+	aiming = (gun or current == "bat" or is_throwable()) and PlayerInput.block and player.phys.has_control() and not player.control_locked
 	if player.camera_rig:
-		player.camera_rig.aim_zoom = lerpf(player.camera_rig.aim_zoom, 1.0 if aiming and gun else 0.0, 1.0 - exp(-delta * 12.0))
+		var zoom_to: float = float(d.get("zoom", 1.0)) if aiming and gun else 0.0
+		player.camera_rig.aim_zoom = lerpf(player.camera_rig.aim_zoom, zoom_to, 1.0 - exp(-delta * 12.0))
 	player.model.animator.set_hold(String(d.aim_hold) if aiming else String(d.hold))
 	if aiming or (gun and player.camera_rig and player.camera_rig.first_person):
 		player.face_dir_override = -Basis(Vector3.UP, player.camera_rig.yaw).z
@@ -135,12 +153,23 @@ func update(delta: float) -> void:
 				pass
 			elif int(mag.get(current, 0)) <= 0:
 				reload()
+			elif String(d.kind) == "launcher":
+				_launch(d)
 			else:
 				_fire(d)
-		elif current == "bat":
+		elif is_throwable():
+			if int(owned.get(current, 0)) > 0:
+				_cool = 1.0 / float(d.rate)
+				player.model.animator.play_upper("punch_r")
+				_throw_pending = 0.28
+		elif String(d.kind) == "melee" and current != "fists":
 			_cool = 1.0 / float(d.rate)
 			player.model.animator.play_upper("punch_r")
 			_melee_pending = 0.22
+	if _throw_pending >= 0.0:
+		_throw_pending -= delta
+		if _throw_pending < 0.0:
+			_throw(d)
 	if _melee_pending >= 0.0:
 		_melee_pending -= delta
 		if _melee_pending < 0.0:
@@ -180,6 +209,43 @@ func _fire(d: Dictionary) -> void:
 	if now - _gunfire_event_t > 0.6:
 		_gunfire_event_t = now
 		EventBus.world_event.emit({"type": "gunfire", "position": player.global_position, "radius": 50.0, "severity": 0.9, "instigator": player, "time": GameTime.total_minutes})
+	changed.emit()
+
+
+## Throw a grenade / molotov along the camera's aim (arcing up a little).
+func _throw(d: Dictionary) -> void:
+	if int(owned.get(current, 0)) <= 0:
+		return
+	owned[current] = int(owned[current]) - 1
+	var cam: Camera3D = player.camera_rig.camera
+	var dir := -cam.global_basis.z
+	dir = (dir + Vector3(0, 0.32, 0)).normalized()
+	var from := player.global_position + Vector3(0, 1.6, 0) + dir * 0.6
+	var power := 15.0 if aiming else 12.5
+	Projectile.launch(player.get_parent(), current, from, dir * power + player.velocity * 0.6, d, player)
+	if int(owned[current]) <= 0:
+		equip("fists")
+	changed.emit()
+
+
+## Fire a rocket from the launcher along the aim line.
+func _launch(d: Dictionary) -> void:
+	_cool = 1.0 / float(d.rate)
+	mag[current] = int(mag[current]) - 1
+	shots_fired += 1
+	var cam: Camera3D = player.camera_rig.camera
+	var space := player.get_world_3d().direct_space_state
+	var origin := cam.global_position
+	var fwd := -cam.global_basis.z
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + fwd * float(d.range), MASK, [player.get_rid()])
+	var h := space.intersect_ray(q)
+	var aim_pt: Vector3 = h.position if not h.is_empty() else origin + fwd * float(d.range)
+	var muzzle := muzzle_position()
+	var dir := (aim_pt - muzzle).normalized()
+	Projectile.launch(player.get_parent(), "rocket", muzzle + dir * 0.4, dir * 48.0, d, player)
+	CombatFX.shot(player, muzzle, muzzle + dir * 1.0, float(d.sound))
+	player.camera_rig.add_trauma(float(d.recoil) * 0.6)
+	EventBus.world_event.emit({"type": "gunfire", "position": player.global_position, "radius": 60.0, "severity": 1.0, "instigator": player, "time": GameTime.total_minutes})
 	changed.emit()
 
 
@@ -232,7 +298,7 @@ func _melee(d: Dictionary) -> void:
 		var body := owner_body(col) if (col is PhysicalBone3D or col is HumanoidBody) else null
 		if body and body != player and not done.has(body):
 			done[body] = true
-			var imp := ImpactData.create(body.global_position + Vector3(0, 1.3, 0), fwd + Vector3(0, 0.15, 0), float(d.force), ImpactData.Source.PUNCH, player)
+			var imp := ImpactData.create(body.global_position + Vector3(0, 1.3, 0), fwd + Vector3(0, 0.15, 0), float(d.force), ImpactData.Source.BULLET if d.get("cut", false) else ImpactData.Source.PUNCH, player)
 			imp.damage = float(d.damage)
 			body.receive_impact(imp)
 			player.camera_rig.add_trauma(0.25)

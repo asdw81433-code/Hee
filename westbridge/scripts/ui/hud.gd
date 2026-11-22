@@ -26,6 +26,15 @@ var _cross_on: bool = false
 var _hit_flash: float = 0.0
 var _cross_spread: float = 8.0
 var _side_buttons: Array = []           ## MAP / BAG: kept just below the status panel
+var _area: Label                        ## district name, bottom right, when you enter it
+var _area_sub: Label
+var _area_t: float = 0.0
+var _last_area: String = ""
+var _area_check: float = 0.0
+var _banner: Label                      ## big centre banner (knocked out, arrested, mission passed)
+var _banner_sub: Label
+var _banner_band: ColorRect
+var _banner_t: float = 0.0
 
 
 func _ready() -> void:
@@ -232,7 +241,82 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _process(_delta: float) -> void:
+## Big centre-screen banner with a dark band, e.g. knocked out / arrested / mission passed.
+func big_banner(text: String, color: Color, sub: String = "", seconds: float = 3.5) -> void:
+	if _banner == null:
+		_banner_band = ColorRect.new()
+		_banner_band.color = Color(0, 0, 0, 0.55)
+		_banner_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UIKit.anchor(_banner_band, Control.PRESET_CENTER, Vector2(-2000, -70), Vector2(4000, 150))
+		root.add_child(_banner_band)
+		_banner = UIKit.label("", 84, color)
+		_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_banner.add_theme_color_override("font_outline_color", Color.BLACK)
+		_banner.add_theme_constant_override("outline_size", 14)
+		_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UIKit.anchor(_banner, Control.PRESET_CENTER, Vector2(-700, -72), Vector2(1400, 110))
+		root.add_child(_banner)
+		_banner_sub = UIKit.label("", 30, Color(1, 1, 1))
+		_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_banner_sub.add_theme_color_override("font_outline_color", Color.BLACK)
+		_banner_sub.add_theme_constant_override("outline_size", 8)
+		_banner_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UIKit.anchor(_banner_sub, Control.PRESET_CENTER, Vector2(-700, 34), Vector2(1400, 44))
+		root.add_child(_banner_sub)
+	_banner.text = text
+	_banner.add_theme_color_override("font_color", color)
+	_banner_sub.text = sub
+	_banner_t = seconds
+
+
+func _show_area(name_text: String) -> void:
+	if _area == null:
+		_area = UIKit.label("", 52, Color(1, 1, 1))
+		_area.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_area.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		_area.add_theme_constant_override("outline_size", 12)
+		_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UIKit.anchor(_area, Control.PRESET_BOTTOM_RIGHT, Vector2(-760, -330), Vector2(720, 70))
+		root.add_child(_area)
+		_area_sub = UIKit.label("", 24, Color(0.85, 0.85, 0.85))
+		_area_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_area_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		_area_sub.add_theme_constant_override("outline_size", 8)
+		_area_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UIKit.anchor(_area_sub, Control.PRESET_BOTTOM_RIGHT, Vector2(-760, -266), Vector2(720, 34))
+		root.add_child(_area_sub)
+	_area.text = name_text.to_upper()
+	var island := name_text in ["Ardent Heights", "Grand Park", "Parkside", "Midtown", "Neon Row", "Downtown", "Lantern Quarter", "Financial District", "Harbor Point"]
+	_area_sub.text = "ARDENT ISLAND" if island else ("WESTBRIDGE" if name_text not in ["Sea", "Calder River"] else "")
+	_area.add_theme_color_override("font_color", (CityMap.DISTRICT_COLORS.get(name_text, Color(1, 1, 1)) as Color).lightened(0.35))
+	_area_t = 4.0
+
+
+func _update_banners(delta: float) -> void:
+	_area_check -= delta
+	if _area_check <= 0.0 and player and is_instance_valid(player):
+		_area_check = 0.6
+		var dn := CityMap.district_at(player.global_position)
+		if dn != _last_area:
+			if _last_area != "":
+				_show_area(dn)
+			_last_area = dn
+	if _area:
+		_area_t -= delta
+		var a := clampf(_area_t, 0.0, 1.0) * clampf((4.0 - _area_t) * 3.0, 0.0, 1.0)
+		_area.modulate.a = a
+		_area_sub.modulate.a = a
+	if _banner:
+		_banner_t -= delta
+		var b2 := clampf(_banner_t * 2.0, 0.0, 1.0)
+		_banner.modulate.a = b2
+		_banner_sub.modulate.a = b2
+		_banner_band.color.a = 0.55 * b2
+		_banner.scale = Vector2.ONE * (1.0 + maxf(0.0, _banner_t - 3.0) * 0.4)
+
+
+func _process(delta: float) -> void:
+	_update_banners(delta)
 	if _hurt == null:
 		_hurt = ColorRect.new()
 		_hurt.color = Color(0.6, 0.0, 0.0, 0.0)

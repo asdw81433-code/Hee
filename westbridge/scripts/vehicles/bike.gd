@@ -53,7 +53,7 @@ func _detect_crash(delta: float) -> void:
 		if driver is PlayerController:
 			(driver as PlayerController).eject_from_vehicle(linear_velocity + Vector3(0, 2, 0))
 		elif driver is TrafficDriver:
-			(driver as TrafficDriver).eject()
+			(driver as TrafficDriver).thrown_off(linear_velocity + Vector3(0, 2, 0))
 		get_tree().create_timer(4.0, false).timeout.connect(func() -> void:
 			if is_instance_valid(self):
 				fallen = false)

@@ -69,6 +69,15 @@ const ITEMS := {
 	"ammo_shotgun": {"name": "Shotgun shells x12", "kind": "ammo", "cat": "weapon", "price": 35},
 	"ammo_rifle": {"name": "Rifle rounds x60", "kind": "ammo", "cat": "weapon", "price": 70},
 	"armor": {"name": "Body armour", "kind": "armor", "cat": "weapon", "price": 250},
+	"knife": {"name": "Combat knife", "kind": "weapon", "cat": "weapon", "price": 60},
+	"revolver": {"name": ".44 Revolver", "kind": "weapon", "cat": "weapon", "price": 650},
+	"sniper": {"name": "Marksman rifle", "kind": "weapon", "cat": "weapon", "price": 4200},
+	"grenade": {"name": "Grenades x3", "kind": "weapon", "cat": "weapon", "price": 150},
+	"molotov": {"name": "Molotov cocktails x3", "kind": "weapon", "cat": "weapon", "price": 80},
+	"rpg": {"name": "RPG launcher", "kind": "weapon", "cat": "weapon", "price": 9500},
+	"ammo_revolver": {"name": ".44 rounds x18", "kind": "ammo", "cat": "weapon", "price": 40},
+	"ammo_sniper": {"name": "Rifle cartridges x10", "kind": "ammo", "cat": "weapon", "price": 90},
+	"ammo_rocket": {"name": "Rockets x2", "kind": "ammo", "cat": "weapon", "price": 400},
 	"scrap": {"name": "Scrap metal", "kind": "misc", "cat": "misc", "price": 6, "desc": "sell at a scrapyard"},
 }
 
@@ -101,7 +110,8 @@ const BY_TYPE := {
 	"campground": ["water", "energy_bar", "flashlight"],
 	"transit": ["coffee", "newspaper", "water", "sandwich"],
 	"church": [],
-	"gun_shop": ["pistol", "smg", "shotgun", "rifle", "bat", "ammo_pistol", "ammo_smg", "ammo_shotgun", "ammo_rifle", "armor", "bandage", "first_aid"],
+	"gun_shop": ["pistol", "revolver", "smg", "shotgun", "rifle", "sniper", "rpg", "bat", "knife", "grenade", "molotov", "ammo_pistol", "ammo_revolver", "ammo_smg", "ammo_shotgun",
+		"ammo_rifle", "ammo_sniper", "ammo_rocket", "armor", "bandage", "first_aid"],
 }
 ## Items a place will buy back (40 % of the base price).
 const BUYS := {"scrapyard": ["scrap"], "mall": ["hoodie", "polo", "blazer", "puffer", "sneakers", "boots", "cap", "beanie", "sunglasses", "backpack"], "fish_market": ["fresh_fish"]}

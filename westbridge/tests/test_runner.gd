@@ -303,12 +303,33 @@ func test_city() -> CityBuilder:
 	return cb
 
 
-## Priority 1: the expanded world (10 districts, ~115 blocks, terrain, roads, streaming).
+## The island world (19 districts, ~160 blocks, terrain, coasts, roads, streaming).
 func test_world_map(cb: CityBuilder) -> void:
 	var districts: Array = CityMap.district_names().filter(func(d: String) -> bool: return d != "Route 9")
-	check("world: 10 districts", districts.size() == 10, str(districts))
+	check("world: 19 districts", districts.size() == 19, str(districts))
 	var blocks := CityMap.urban_block_count()
-	check("world: 100-120 urban blocks", blocks >= 100 and blocks <= 120, "%d blocks, %d cells" % [blocks, CityMap.all_cells().size()])
+	check("world: 150-175 urban blocks", blocks >= 150 and blocks <= 175, "%d blocks, %d cells" % [blocks, CityMap.all_cells().size()])
+	# An island: the grid border is open sea, the coasts drop below sea level.
+	var border_sea := true
+	for c in CityMap.all_cells():
+		if c.x == CityMap.GI_MIN or c.x == CityMap.GI_MAX or c.y == CityMap.GJ_MIN or c.y == CityMap.GJ_MAX:
+			if CityMap.cell_type(c.x, c.y) != "sea":
+				border_sea = false
+	var r := CityMap.world_rect()
+	var edge_deep := CityMap.height_at(r.position.x + 5.0, -200.0) < CityMap.SEA_LEVEL - 3.0 and CityMap.height_at(r.end.x - 5.0, -200.0) < CityMap.SEA_LEVEL - 3.0 \
+		and CityMap.height_at(0.0, r.position.y + 5.0) < CityMap.SEA_LEVEL - 3.0 and CityMap.height_at(0.0, r.end.y - 5.0) < CityMap.SEA_LEVEL - 3.0
+	var quay := CityMap.height_at(605.0, -300.0) > -0.01 and CityMap.height_at(619.0, -300.0) < CityMap.SEA_LEVEL - 1.0
+	check("world: island surrounded by sea, quay walls on Ardent Island", border_sea and edge_deep and quay, "border sea %s, deep edges %s, quay %s" % [border_sea, edge_deep, quay])
+	var pond := CityMap.water_level_at(CityMap.POND_C.x, CityMap.POND_C.y)
+	var dam := CityMap.water_level_at(CityMap.RIVER_X, CityMap.RIVER_NORTH + 20.0) == CityMap.RIVER_LEVEL and CityMap.water_level_at(CityMap.RIVER_X, CityMap.RIVER_NORTH - 30.0) == CityMap.SEA_LEVEL
+	check("world: water levels (pond, river up to the dam, sea, dry land)", pond == CityMap.POND_LEVEL and dam and CityMap.water_level_at(0.0, 0.0) < -50.0, "pond %.1f" % pond)
+	var landmarks := {}
+	for p in cb.places:
+		if (p as Place).name in ["Meridian Spire", "Neon Square", "Ardent Exchange", "The Playhouse", "Lantern Night Market", "Fountain Terrace", "Calder Point Lighthouse"]:
+			landmarks[(p as Place).name] = true
+	check("world: Ardent Island landmarks exist", landmarks.size() == 7, str(landmarks.keys()))
+	var enterable := cb.places.filter(func(p: Place) -> bool: return p.enterable).size()
+	check("world: many enterable interiors", enterable >= 40, "%d enterable places" % enterable)
 	var per_district := {}
 	for p in cb.places:
 		per_district[(p as Place).district] = per_district.get((p as Place).district, 0) + 1

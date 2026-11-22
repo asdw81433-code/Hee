@@ -119,7 +119,19 @@ func build_block(p_i: int, p_j: int) -> void:
 	c = cc
 	_begin(i, j)
 	node.name = "Block_%d_%d_%s" % [i, j, t]
-	match t:
+	if not _build_type(t):
+		if t.begins_with("mil_"):
+			_military(t)
+		else:
+			_lot_ground(Color(0.4, 0.55, 0.3), K.GRASS)
+	_waterfront()
+	_street_furniture(t)
+	_finish()
+
+
+## Builds the content of a block of type tt; false if the type is unknown here.
+func _build_type(tt: String) -> bool:
+	match tt:
 		"sub_houses": _homes("suburb")
 		"beach_houses": _homes("beach")
 		"villas": _homes("villa")
@@ -160,12 +172,32 @@ func build_block(p_i: int, p_j: int) -> void:
 		"container_port": _container_port()
 		"fish_docks": _fish_docks()
 		_:
-			if t.begins_with("mil_"):
-				_military(t)
-			else:
-				_lot_ground(Color(0.4, 0.55, 0.3), K.GRASS)
-	_street_furniture(t)
-	_finish()
+			return false
+	return true
+
+
+## Blocks on Ardent Island's east shore (no street on the sea side) get a paved
+## promenade with a railing, benches and lamps out to the quay wall (x = 615).
+func _waterfront() -> void:
+	if i != 12 or CityMap.cell_type(i + 1, j) != "sea":
+		return
+	var quay := 615.0 - c.x
+	var mid := W(Vector3((24.0 + quay) * 0.5, 0, 0))
+	b.floor_quad(mid + Vector3(0, -0.13, 0), Vector2(quay - 24.0 + 0.4, 58.0), Color(0.62, 0.6, 0.56), K.TILES)
+	var rail := X(Vector3(quay - 0.4, 0.95, 0))
+	b.box(rail, Vector3(0.08, 0.08, 58.0), Color(0.2, 0.22, 0.24), K.METAL)
+	b.box(rail * Transform3D(Basis.IDENTITY, Vector3(0, -0.45, 0)), Vector3(0.06, 0.06, 58.0), Color(0.2, 0.22, 0.24), K.METAL)
+	cols.add(rail * Transform3D(Basis.IDENTITY, Vector3(0, -0.4, 0)), Vector3(0.2, 1.2, 58.0))
+	var k := -28.0
+	while k <= 28.0:
+		b.box(X(Vector3(quay - 0.4, 0.5, k)), Vector3(0.07, 1.0, 0.07), Color(0.2, 0.22, 0.24), K.METAL)
+		k += 2.0
+	var sp: Array = []
+	for lz in [-14.0, 14.0]:
+		cb.lamp_positions.append(PropsKit.lamp(b, cols, W(Vector3(quay - 1.2, -0.15, lz + 6.0)), -PI * 0.5))
+		sp.append(_bench_seat(Vector3(quay - 2.0, -0.15, lz), -PI * 0.5))
+	for lz in [-22.0, 0.0, 22.0]:
+		cb.tree_spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * 0.9), W(Vector3(26.5, -0.15, lz))))
 
 
 ## Cells without a raised block: countryside, parks on the summit, beach, corridor.
@@ -185,7 +217,12 @@ func build_open_cell(p_i: int, p_j: int) -> void:
 	node.name = "Open_%d_%d_%s" % [i, j, t]
 	cb.root.add_child(node)
 	ring = cb.open_cell_links(i, j)
-	match t:
+	_build_open_type(t)
+	_finish()
+
+
+func _build_open_type(tt: String) -> bool:
+	match tt:
 		"forest": _forest(46)
 		"field": _field()
 		"farm": _farm()
@@ -200,7 +237,33 @@ func build_open_cell(p_i: int, p_j: int) -> void:
 		"beach_pier": _beach(true)
 		"beach_marina": _beach_marina()
 		"highway": _corridor()
-	_finish()
+		"beach_west", "beach_north": _beach(false)
+		"river":
+			if j == -6:
+				_river_dam()
+		_:
+			return false
+	return true
+
+
+## The Calder Dam: a concrete weir where the river (lower) meets the sea (north).
+func _river_dam() -> void:
+	var z := CityMap.RIVER_NORTH
+	var top := 0.6
+	var bottom := CityMap.RIVER_LEVEL - 4.0
+	var xf := Transform3D(Basis.IDENTITY, Vector3(CityMap.RIVER_X, (top + bottom) * 0.5, z))
+	b.box(xf, Vector3(48.0, top - bottom, 7.0), Color(0.62, 0.61, 0.58), K.CONCRETE, 0.0, [])
+	cols.add(xf, Vector3(48.0, top - bottom, 7.0))
+	for side in [-1.0, 1.0]:
+		var rail := Transform3D(Basis.IDENTITY, Vector3(CityMap.RIVER_X, top + 0.55, z + side * 3.3))
+		b.box(rail, Vector3(48.0, 0.1, 0.1), Color(0.85, 0.75, 0.2), K.METAL)
+		cols.add(rail, Vector3(48.0, 1.1, 0.2))
+	for k in 5:
+		var px := CityMap.RIVER_X - 16.0 + k * 8.0
+		b.box(Transform3D(Basis.IDENTITY, Vector3(px, top + 1.6, z)), Vector3(1.4, 2.0, 7.4), Color(0.5, 0.5, 0.5), K.CONCRETE)
+		b.box(Transform3D(Basis.IDENTITY, Vector3(px, top + 2.7, z)), Vector3(8.0, 0.25, 7.6), Color(0.4, 0.42, 0.45), K.METAL)
+	cb.sign_label(node, "CALDER DAM", Vector3(CityMap.RIVER_X, top + 3.4, z + 3.9), 0.0, 90)
+	cb.add_to_skyline(Vector3(CityMap.RIVER_X, bottom, z), Vector3(48.0, top - bottom + 3.0, 7.0), Color(0.62, 0.61, 0.58), K.CONCRETE)
 
 
 func _place(type: String, pname: String, entry: Vector3, opts: Dictionary) -> Place:
@@ -215,6 +278,206 @@ func _job(title: String, wage: int, start: float, end: float, slots: int) -> Dic
 
 func _name(pool: Array) -> String:
 	return pool[posmod(i * 7 + j * 13, pool.size())]
+
+
+const FLOORS := {"shop": Color(0.86, 0.86, 0.84), "cafe": Color(0.55, 0.4, 0.28), "bar": Color(0.32, 0.22, 0.16), "restaurant": Color(0.62, 0.45, 0.32),
+	"office": Color(0.5, 0.52, 0.56), "lobby": Color(0.82, 0.78, 0.7), "hall": Color(0.8, 0.77, 0.7), "barber": Color(0.9, 0.9, 0.9),
+	"gallery": Color(0.92, 0.92, 0.9), "laundry": Color(0.75, 0.8, 0.85)}
+
+
+# ------------------------------------------------------------------ enterable units
+## Enterable ground-floor room: hollow shell, glass shop windows, automatic door,
+## furniture for the style, lights and NPC spots. Front (door) = local +Z of xf.
+func _unit(xf: Transform3D, w: float, d: float, h: float, wall: Color, wkind: int, style: String, ptype: String, pname: String, opts: Dictionary) -> Place:
+	var info := BuildingKit.hollow(b, cols, xf, w, d, h, wall, wkind, FLOORS.get(style, Color(0.8, 0.8, 0.78)), 1.6, 0.0)
+	var gw := maxf(0.6, w * 0.5 - 1.9)
+	for sx in [-1.0, 1.0]:
+		BuildingKit._win(b, xf, Vector3(sx * (gw * 0.5 + 1.1), 1.55, d * 0.5), Vector2(gw, 1.9), Color(0.16, 0.16, 0.17), rng.randf())
+	var door := Door.new()
+	door.auto = true
+	door.width = 1.4
+	door.color = Color(0.55, 0.7, 0.78) if style != "bar" else Color(0.3, 0.2, 0.14)
+	door.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, d * 0.5 - 0.1))
+	node.add_child(door)
+	if opts.has("sign"):
+		b.box(xf * Transform3D(Basis.IDENTITY, Vector3(0, h - 0.55, d * 0.5 + 0.12)), Vector3(w * 0.8, 0.7, 0.14), opts.get("sign_bg", Color(0.15, 0.15, 0.17)), K.PAINT)
+		cb.sign_label(node, opts.sign, (xf * Transform3D(Basis.IDENTITY, Vector3(0, h - 0.55, d * 0.5 + 0.2))).origin, xf.basis.get_euler().y, opts.get("sign_size", 56), opts.get("sign_color", Color(1, 0.95, 0.8)))
+	var spots: Array = _furnish(xf, w, d, h, style)
+	var lights := maxi(1, int(w / 5.0))
+	for k in lights:
+		BuildingKit.ceiling_light(b, (xf * Transform3D(Basis.IDENTITY, Vector3(-w * 0.5 + (k + 0.5) * w / lights, h - 0.06, 0))).origin)
+	cb.interior_light_positions.append((xf * Transform3D(Basis.IDENTITY, Vector3(0, h - 0.6, 0))).origin)
+	var o := opts.duplicate()
+	o["enterable"] = true
+	var p := cb.add_place(ptype, pname, info["door_world"], ring, o)
+	cb.add_interior(p, info["door_inside"], spots)
+	door.place = p
+	if style in ["cafe", "restaurant", "bar"] and not cb.data_mode:
+		var si := SimpleInteractable.new()
+		si.action = "coffee" if style == "cafe" else "food"
+		si.price = 4 if style == "cafe" else (14 if style == "restaurant" else 9)
+		si.info_text = {"cafe": "Coffee", "restaurant": "Meal", "bar": "Drink + snack"}[style]
+		si.place = p
+		si.transform = xf * Transform3D(Basis.IDENTITY, Vector3(w * 0.25, 1.1, -d * 0.5 + 1.6))
+		node.add_child(si)
+	return p
+
+
+## Furniture + spots for a unit interior (local frame of xf, door at +Z).
+func _furnish(xf: Transform3D, w: float, d: float, h: float, style: String) -> Array:
+	var spots: Array = []
+	var hw := w * 0.5 - 0.6
+	var hd := d * 0.5 - 0.6
+	match style:
+		"shop", "store":
+			BuildingKit.counter(b, cols, xf * Transform3D(Basis.IDENTITY, Vector3(hw - 2.0, 0, hd - 2.2)), 3.0, Color(0.9, 0.9, 0.88), Color(0.35, 0.4, 0.45))
+			var rows := clampi(int((d - 5.0) / 2.8), 1, 3 if style == "store" else 2)
+			var ncol := clampi(int(w / 9.0), 1, 3)
+			for cx in ncol:
+				var sx := -hw * 0.3 if ncol == 1 else -hw + 3.0 + cx * (w - 9.0) / maxf(1.0, ncol - 1)
+				for r in rows:
+					BuildingKit.shelf(b, cols, xf * Transform3D(Basis.IDENTITY, Vector3(sx, 0, -hd + 1.2 + r * 2.8)), minf(w * 0.4, 4.5), rng)
+					spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(sx, 0, -hd + 2.3 + r * 2.8))).origin, "kind": "browse"})
+			BuildingKit.shelf(b, cols, xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-hw + 0.3, 0, 0)), minf(d - 3.0, 5.0), rng)
+			spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(hw - 2.0, 0, hd - 3.2))).origin, "kind": "work"})
+		"cafe", "restaurant":
+			BuildingKit.counter(b, cols, xf * Transform3D(Basis.IDENTITY, Vector3(w * 0.2, 0, -hd + 1.0)), w * 0.45, Color(0.92, 0.9, 0.86), Color(0.45, 0.3, 0.2))
+			b.box(xf * Transform3D(Basis.IDENTITY, Vector3(w * 0.2, 1.7, -hd + 0.1)), Vector3(w * 0.45, 0.9, 0.3), Color(0.7, 0.72, 0.74), K.METAL)
+			spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(w * 0.2, 0, -hd + 0.35))).origin, "kind": "work"})
+			var tables := mini(4, maxi(1, int(w / 3.2)))
+			for k in tables:
+				var tx := -hw + 1.4 + k * (w - 2.8) / maxf(1.0, tables)
+				var t_xf := xf * Transform3D(Basis.IDENTITY, Vector3(tx, 0, hd - 2.4))
+				BuildingKit.table(b, cols, t_xf, Vector2(0.9, 0.9), Color(0.6, 0.45, 0.3) if style == "cafe" else Color(0.92, 0.9, 0.86))
+				spots.append(_chair_seat(xf, Vector3(tx, 0, hd - 1.55), 0.0))
+				if k % 2 == 0:
+					spots.append(_chair_seat(xf, Vector3(tx, 0, hd - 3.25), PI))
+		"bar":
+			BuildingKit.counter(b, cols, xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-hw + 1.2, 0, -0.5)), d - 3.0, Color(0.5, 0.32, 0.18), Color(0.28, 0.18, 0.12))
+			for k in 5:
+				var bz := -hd + 1.6 + k * (d - 3.4) / 5.0
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(-hw + 0.25, 1.6 + (k % 2) * 0.3, bz)), Vector3(0.3, 0.3, 0.1), Color.from_hsv(rng.randf(), 0.6, 0.6), K.GLASS)
+				spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(-hw + 2.2, 0, bz))).origin, "kind": "counter"})
+			spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(-hw + 0.4, 0, 0))).origin, "kind": "work"})
+			for k in 2:
+				var t_xf := xf * Transform3D(Basis.IDENTITY, Vector3(hw - 1.4, 0, -hd + 1.5 + k * 2.6))
+				BuildingKit.table(b, cols, t_xf, Vector2(0.8, 0.8), Color(0.35, 0.22, 0.14))
+				spots.append(_chair_seat(xf, Vector3(hw - 2.3, 0, -hd + 1.5 + k * 2.6), -PI * 0.5))
+		"office":
+			var nx := maxi(1, int((w - 2.0) / 3.2))
+			var nz := maxi(1, int((d - 3.0) / 3.0))
+			for ix in nx:
+				for iz in nz:
+					var p := Vector3(-hw + 1.6 + ix * 3.2, 0, -hd + 1.4 + iz * 3.0)
+					BuildingKit.table(b, cols, xf * Transform3D(Basis.IDENTITY, p), Vector2(1.6, 0.8), Color(0.85, 0.85, 0.86))
+					b.box(xf * Transform3D(Basis.IDENTITY, p + Vector3(0, 1.0, -0.2)), Vector3(0.6, 0.38, 0.05), Color(0.08, 0.1, 0.14), K.GLASS)
+					BuildingKit.chair(b, xf * Transform3D(Basis(Vector3.UP, PI), p + Vector3(0, 0, 0.75)), Color(0.15, 0.15, 0.17))
+					spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, p + Vector3(0, 0, 0.9))).origin, "kind": "work"})
+		"lobby":
+			BuildingKit.counter(b, cols, xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, -hd + 1.6)), minf(6.0, w * 0.4), Color(0.25, 0.22, 0.2), Color(0.55, 0.45, 0.32))
+			spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, -hd + 0.8))).origin, "kind": "work"})
+			for sx in [-1.0, 1.0]:
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(sx * (hw - 1.5), 0.25, 0)), Vector3(2.4, 0.5, 0.9), Color(0.3, 0.32, 0.4), K.PAINT)
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(sx * (hw - 1.5), 0.6, -0.4)), Vector3(2.4, 0.7, 0.15), Color(0.28, 0.3, 0.38), K.PAINT)
+				spots.append(_seat_at(xf, Vector3(sx * (hw - 1.5), 0.0, 0.05), 0.0))
+				b.cylinder((xf * Transform3D(Basis.IDENTITY, Vector3(sx * (hw - 0.5), 0.4, hd - 0.6))).origin, 0.35, 0.3, 0.8, Color(0.55, 0.4, 0.3), K.PAINT, 10)
+				b.sphere((xf * Transform3D(Basis.IDENTITY, Vector3(sx * (hw - 0.5), 1.3, hd - 0.6))).origin, Vector3(0.6, 0.7, 0.6), Color(0.2, 0.45, 0.2), K.FOLIAGE, 8)
+			for k in 2:
+				var ex := (k - 0.5) * 2.4
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(ex, 1.2, -d * 0.5 + 0.3)), Vector3(1.6, 2.4, 0.06), Color(0.7, 0.68, 0.62), K.METAL)
+		"hall", "gallery":
+			var n := maxi(2, int(w / 6.0))
+			for k in n:
+				var px := -hw + 2.0 + k * (w - 4.0) / maxf(1.0, n - 1)
+				var ped := xf * Transform3D(Basis.IDENTITY, Vector3(px, 0, -1.0))
+				b.box(ped * Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0)), Vector3(0.9, 1.0, 0.9), Color(0.95, 0.95, 0.93), K.PAINT)
+				cols.add(ped * Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0)), Vector3(0.9, 1.0, 0.9))
+				if k % 2 == 0:
+					b.sphere((ped * Transform3D(Basis.IDENTITY, Vector3(0, 1.45, 0))).origin, Vector3(0.35, 0.45, 0.35), Color.from_hsv(rng.randf(), 0.3, 0.7), K.METAL, 10)
+				else:
+					b.box(ped * Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(0, 1.4, 0)), Vector3(0.4, 0.8, 0.4), Color.from_hsv(rng.randf(), 0.5, 0.6), K.PAINT)
+				# paintings on the back wall
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(px, 2.0, -d * 0.5 + 0.3)), Vector3(1.8, 1.2, 0.05), Color(0.55, 0.42, 0.2), K.WOOD)
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(px, 2.0, -d * 0.5 + 0.34)), Vector3(1.6, 1.0, 0.03), Color.from_hsv(rng.randf(), 0.55, 0.75), K.SIGN)
+				spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(px, 0, 0.6))).origin, "kind": "browse"})
+			for k in 2:
+				spots.append(_bench_in(xf, Vector3((k - 0.5) * w * 0.4, 0, hd - 2.0)))
+			spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(hw - 1.0, 0, hd - 1.2))).origin, "kind": "work"})
+		"barber":
+			for k in 3:
+				var bx := -hw + 1.5 + k * 2.2
+				var ch := xf * Transform3D(Basis.IDENTITY, Vector3(bx, 0, -hd + 1.2))
+				b.box(ch * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, 0)), Vector3(0.7, 0.2, 0.7), Color(0.6, 0.1, 0.1), K.PAINT)
+				b.box(ch * Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 0)), Vector3(0.2, 0.5, 0.2), Color(0.75, 0.75, 0.78), K.METAL)
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(bx, 1.6, -d * 0.5 + 0.28)), Vector3(1.2, 1.0, 0.03), Color(0.75, 0.82, 0.88), K.GLASS)
+				spots.append({"pos": ch.origin + Vector3(0, 0.0, 0), "kind": "seat"})
+				spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(bx + 0.8, 0, -hd + 1.6))).origin, "kind": "work"})
+			spots.append(_bench_in(xf, Vector3(hw - 2.0, 0, hd - 1.6)))
+		"laundry":
+			for k in mini(6, int((w - 2.0) / 1.2)):
+				var mx := -hw + 0.9 + k * 1.2
+				var m := xf * Transform3D(Basis.IDENTITY, Vector3(mx, 0.5, -hd + 0.6))
+				b.box(m, Vector3(1.0, 1.0, 0.9), Color(0.94, 0.94, 0.95), K.PAINT)
+				cols.add(m, Vector3(1.0, 1.0, 0.9))
+				b.cylinder((m * Transform3D(Basis.IDENTITY, Vector3(0, 0.05, 0.46))).origin, 0.3, 0.3, 0.02, Color(0.3, 0.35, 0.4), K.GLASS, 12, xf.basis * Basis(Vector3.RIGHT, PI * 0.5))
+			spots.append(_bench_in(xf, Vector3(0, 0, hd - 1.8)))
+			spots.append({"pos": (xf * Transform3D(Basis.IDENTITY, Vector3(hw - 1.0, 0, 0))).origin, "kind": "work"})
+	return spots
+
+
+func _seat_at(xf: Transform3D, lp: Vector3, yaw: float) -> Dictionary:
+	var seat := Seat.new()
+	seat.transform = xf * Transform3D(Basis(Vector3.UP, yaw), lp)
+	node.add_child(seat)
+	return {"pos": seat.transform.origin, "yaw": seat.transform.basis.get_euler().y, "kind": "seat", "seat": seat}
+
+
+func _chair_seat(xf: Transform3D, lp: Vector3, yaw: float) -> Dictionary:
+	BuildingKit.chair(b, xf * Transform3D(Basis(Vector3.UP, yaw + PI), lp), Color(0.3, 0.24, 0.2))
+	return _seat_at(xf, lp, yaw)
+
+
+func _bench_in(xf: Transform3D, lp: Vector3) -> Dictionary:
+	PropsKit.bench(b, cols, xf * Transform3D(Basis(Vector3.UP, PI), lp))
+	return _seat_at(xf, lp + Vector3(0, 0, 0.05), 0.0)
+
+
+## Window bands: one glass strip per floor on the front and back (the world shader
+## draws the individual panes and lit rooms), with a sill below each. Cheap on mobile.
+func _bands(xf: Transform3D, w: float, d: float, y0: float, floors: int, fh: float, sill: Color, sides: bool = false) -> void:
+	for f in floors:
+		var y := y0 + f * fh + fh * 0.5 + 0.1
+		for sz in [-1.0, 1.0]:
+			b.box(xf * Transform3D(Basis.IDENTITY, Vector3(0, y, sz * (d * 0.5 + 0.03))), Vector3(w - 1.2, fh * 0.52, 0.06), Color(0.3, 0.38, 0.45), K.GLASS, rng.randf(), ["bottom"])
+			b.box(xf * Transform3D(Basis.IDENTITY, Vector3(0, y - fh * 0.29, sz * (d * 0.5 + 0.08))), Vector3(w - 1.0, 0.1, 0.16), sill, K.CONCRETE, 0.0, ["bottom"])
+		if sides:
+			for sx in [-1.0, 1.0]:
+				b.box(xf * Transform3D(Basis.IDENTITY, Vector3(sx * (w * 0.5 + 0.03), y, 0)), Vector3(0.06, fh * 0.52, d - 1.2), Color(0.3, 0.38, 0.45), K.GLASS, rng.randf(), ["bottom"])
+
+
+## Upper floors stacked on a unit: brick/stone box with windows, cornice, fire escape.
+func _upper(xf: Transform3D, w: float, d: float, base_h: float, floors: int, wall: Color, wkind: int, fire_escape: bool) -> void:
+	var h := floors * 3.2
+	var uxf := xf * Transform3D(Basis.IDENTITY, Vector3(0, base_h + 0.2, 0))
+	b.box(uxf * Transform3D(Basis.IDENTITY, Vector3(0, h * 0.5, 0)), Vector3(w, h, d), wall, wkind, rng.randf())
+	cols.add(uxf * Transform3D(Basis.IDENTITY, Vector3(0, h * 0.5, 0)), Vector3(w, h, d))
+	b.box(uxf * Transform3D(Basis.IDENTITY, Vector3(0, h + 0.25, d * 0.5 - 0.2)), Vector3(w + 0.5, 0.5, 0.9), wall.darkened(0.3), K.CONCRETE)
+	_bands(uxf, w, d, 0.0, floors, 3.2, wall.darkened(0.35))
+	if fire_escape:
+		var fx := -w * 0.25
+		for f in floors:
+			var py := f * 3.2 + 0.2
+			b.box(uxf * Transform3D(Basis.IDENTITY, Vector3(fx, py, d * 0.5 + 0.6)), Vector3(3.4, 0.06, 1.2), Color(0.15, 0.15, 0.16), K.METAL)
+			b.box(uxf * Transform3D(Basis.IDENTITY, Vector3(fx, py + 0.5, d * 0.5 + 1.18)), Vector3(3.4, 0.05, 0.05), Color(0.15, 0.15, 0.16), K.METAL)
+			b.box(uxf * Transform3D(Basis(Vector3.RIGHT, 0.0) * Basis(Vector3.BACK, 0.75), Vector3(fx, py + 1.6, d * 0.5 + 0.9)), Vector3(0.12, 3.9, 0.5), Color(0.17, 0.17, 0.18), K.METAL)
+	# rooftop water tank on legs
+	if rng.randf() < 0.45:
+		var tp := (uxf * Transform3D(Basis.IDENTITY, Vector3(w * 0.2, h, -d * 0.15))).origin
+		for sx in [-0.7, 0.7]:
+			for sz in [-0.7, 0.7]:
+				b.cylinder(tp + Vector3(sx, 1.0, sz), 0.07, 0.07, 2.0, Color(0.25, 0.22, 0.2), K.METAL, 5)
+		b.cylinder(tp + Vector3(0, 3.1, 0), 1.2, 1.2, 2.3, Color(0.5, 0.38, 0.27), K.WOOD, 12)
+		b.cylinder(tp + Vector3(0, 4.6, 0), 0.0, 1.3, 0.8, Color(0.3, 0.28, 0.26), K.ROOF, 12)
 
 
 # ------------------------------------------------------------------ generic buildings
@@ -430,20 +693,28 @@ func _towers(tall: bool, residential: bool) -> void:
 func _police_hq() -> void:
 	_lot_ground(Color(0.62, 0.62, 0.6), K.TILES)
 	var xf := pad(0, -5, PI, 32.0, 16.0)
-	var e := facade(xf, 32.0, 16.0, 12.0, Color(0.72, 0.74, 0.78), K.CONCRETE, {"sign": "WESTBRIDGE POLICE DEPARTMENT", "sign_color": Color(0.85, 0.9, 1.0), "trim": Color(0.2, 0.28, 0.45)})
+	var hq_jobs := [_job("Police officer", 22, 6.0, 14.0, 4), _job("Police officer (late)", 23, 14.0, 22.0, 4), _job("Police officer (night)", 25, 22.0, 6.0, 2), _job("Dispatcher", 18, 8.0, 16.0, 2)]
+	var hq := _unit(xf, 32.0, 16.0, 5.0, Color(0.72, 0.74, 0.78), K.CONCRETE, "lobby", "police", "Westbridge Police HQ", {"tags": ["work", "services"], "capacity": 40, "jobs": hq_jobs,
+		"sign": "WESTBRIDGE POLICE DEPARTMENT", "sign_color": Color(0.85, 0.9, 1.0), "sign_bg": Color(0.15, 0.22, 0.4)})
+	_upper(xf, 32.0, 16.0, 5.0, 2, Color(0.72, 0.74, 0.78), K.CONCRETE, false)
+	var e := hq.entry_pos
 	_sky(xf, Vector3(32, 12, 16), Color(0.72, 0.74, 0.78), K.CONCRETE)
 	b.box(xf * Transform3D(Basis.IDENTITY, Vector3(0, 12.8, 0)), Vector3(8, 1.2, 6), Color(0.3, 0.32, 0.36), K.METAL)
 	b.cylinder((xf * Transform3D(Basis.IDENTITY, Vector3(12, 0, 10))).origin + Vector3(0, 5, 0), 0.08, 0.1, 10.0, Color(0.8, 0.8, 0.82), K.METAL, 6)
 	b.box(Transform3D(Basis.IDENTITY, (xf * Transform3D(Basis.IDENTITY, Vector3(12, 0, 10))).origin + Vector3(0.7, 9.2, 0)), Vector3(1.4, 0.9, 0.04), Color(0.2, 0.35, 0.65), K.PAINT)
 	_parked_cars(-16.0, 16.0, 14.0, 0.0, 0.8, [Color(0.1, 0.12, 0.2), Color(0.92, 0.92, 0.94)])
-	_place("police", "Westbridge Police HQ", e, {"tags": ["work", "services"], "capacity": 40, "jobs": [
-		_job("Police officer", 22, 6.0, 14.0, 4), _job("Police officer (late)", 23, 14.0, 22.0, 4), _job("Police officer (night)", 25, 22.0, 6.0, 2), _job("Dispatcher", 18, 8.0, 16.0, 2)]})
+	if e == Vector3.INF:
+		push_warning("police HQ entry missing")
 
 
 func _hospital() -> void:
 	_lot_ground(Color(0.7, 0.7, 0.68), K.TILES)
 	var xf := pad(0, -4, PI, 34.0, 20.0)
-	var e := facade(xf, 34.0, 20.0, 15.0, Color(0.94, 0.94, 0.92), K.CONCRETE, {"sign": "ST. CALDER GENERAL HOSPITAL", "sign_color": Color(0.9, 0.2, 0.2), "frame": Color(0.6, 0.75, 0.85)})
+	var hosp := _unit(xf, 34.0, 20.0, 5.0, Color(0.94, 0.94, 0.92), K.CONCRETE, "lobby", "hospital", "St. Calder General Hospital", {"tags": ["work", "services", "shelter"], "capacity": 60,
+		"sign": "ST. CALDER GENERAL HOSPITAL", "sign_color": Color(0.9, 0.2, 0.2), "sign_bg": Color(0.95, 0.95, 0.95),
+		"jobs": [_job("Nurse", 24, 7.0, 15.0, 4), _job("Nurse (night)", 27, 19.0, 7.0, 2), _job("Doctor", 40, 8.0, 18.0, 3), _job("Paramedic", 25, 10.0, 22.0, 2)]})
+	_upper(xf, 34.0, 20.0, 5.0, 3, Color(0.94, 0.94, 0.92), K.CONCRETE, false)
+	var e := hosp.entry_pos
 	_sky(xf, Vector3(34, 15, 20), Color(0.94, 0.94, 0.92), K.CONCRETE)
 	for r in [Vector3(4.0, 1.2, 0.3), Vector3(1.2, 4.0, 0.3)]:
 		b.box(xf * Transform3D(Basis.IDENTITY, Vector3(-12, 10.5, 10.2)), r, Color(0.85, 0.12, 0.12), K.SIGN)
@@ -455,14 +726,16 @@ func _hospital() -> void:
 	for sx in [8.0, 16.0]:
 		b.cylinder((xf * Transform3D(Basis.IDENTITY, Vector3(sx, 1.8, 16.5))).origin, 0.15, 0.15, 3.6, Color(0.8, 0.8, 0.8), K.METAL, 6)
 	PropsKit.car(b, cols, xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(12, 0, 14)), Color(0.95, 0.95, 0.93), 2)
-	_place("hospital", "St. Calder General Hospital", e, {"tags": ["work", "services", "shelter"], "capacity": 60, "jobs": [
-		_job("Nurse", 24, 7.0, 15.0, 4), _job("Nurse (night)", 27, 19.0, 7.0, 2), _job("Doctor", 40, 8.0, 18.0, 3), _job("Paramedic", 25, 10.0, 22.0, 2)]})
+	if e == Vector3.INF:
+		push_warning("hospital entry missing")
 
 
 func _station() -> void:
 	_lot_ground(Color(0.64, 0.63, 0.6), K.TILES)
 	var xf := pad(0, -4, PI, 38.0, 18.0)
-	var e := facade(xf, 38.0, 18.0, 9.0, Color(0.78, 0.66, 0.52), K.BRICK, {"sign": "CENTRAL STATION", "max_rows": 2, "gable": true, "rise": 4.0, "roof": Color(0.32, 0.45, 0.5)})
+	var st_place := _unit(xf, 38.0, 18.0, 9.0, Color(0.78, 0.66, 0.52), K.BRICK, "hall", "transit", "Westbridge Central Station", {"tags": ["transit", "shelter", "work"], "capacity": 50,
+		"sign": "CENTRAL STATION", "jobs": [_job("Ticket agent", 16, 6.0, 14.0, 2), _job("Ticket agent (late)", 17, 14.0, 22.0, 2), _job("Train conductor", 23, 7.0, 17.0, 3), _job("Parcel courier", 15, 9.0, 15.0, 3)]})
+	b.gable_roof(xf * Transform3D(Basis.IDENTITY, Vector3(0, 9.2, 0)), Vector3(38.6, 0, 18.6), 4.0, Color(0.32, 0.45, 0.5), Color(0.78, 0.66, 0.52))
 	_sky(xf, Vector3(38, 13, 18), Color(0.78, 0.66, 0.52), K.BRICK)
 	var tower := xf * Transform3D(Basis.IDENTITY, Vector3(15, 0, 4))
 	b.box(tower * Transform3D(Basis.IDENTITY, Vector3(0, 9, 0)), Vector3(5, 18, 5), Color(0.75, 0.62, 0.48), K.BRICK)
@@ -473,9 +746,8 @@ func _station() -> void:
 	var sp: Array = []
 	for k in 4:
 		sp.append(_bench_seat(Vector3(-12 + k * 8.0, 0, 14.0), PI))
-	var p := _place("transit", "Westbridge Central Station", e, {"tags": ["transit", "shelter", "work"], "capacity": 50, "jobs": [_job("Ticket agent", 16, 6.0, 14.0, 2), _job("Ticket agent (late)", 17, 14.0, 22.0, 2), _job("Train conductor", 23, 7.0, 17.0, 3), _job("Parcel courier", 15, 9.0, 15.0, 3)]})
 	if cb.data_mode:
-		p.spots.append_array(sp)
+		st_place.spots.append_array(sp)
 
 
 func _mall() -> void:
@@ -512,7 +784,8 @@ func _plaza(pname: String) -> void:
 func _school() -> void:
 	_lot_ground(Color(0.4, 0.56, 0.3), K.GRASS)
 	var xf := pad(-6, -9, PI, 30.0, 12.0)
-	var e := facade(xf, 30.0, 12.0, 7.5, Color(0.72, 0.42, 0.32), K.BRICK, {"sign": "PINE GROVE ELEMENTARY", "max_rows": 2})
+	var sname := "Pine Grove Elementary" if dname != "Ardent Heights" else "Ardent Heights P.S. 7"
+	var e := facade(xf, 30.0, 12.0, 7.5, Color(0.72, 0.42, 0.32), K.BRICK, {"sign": sname.to_upper(), "max_rows": 2})
 	var xf2 := pad(13, 4, -PI * 0.5, 14.0, 10.0)
 	facade(xf2, 14.0, 10.0, 7.5, Color(0.72, 0.42, 0.32), K.BRICK, {"max_rows": 2, "canopy": false})
 	_sky(xf, Vector3(30, 8, 12), Color(0.72, 0.42, 0.32), K.BRICK)
@@ -523,7 +796,7 @@ func _school() -> void:
 		b.box(X(Vector3(px, 1.5, 9)), Vector3(0.1, 3.0, 0.1), Color(0.9, 0.9, 0.9), K.METAL)
 		b.box(X(Vector3(px, 3.0, 9)), Vector3(0.1, 0.1, 2.4), Color(0.9, 0.9, 0.9), K.METAL)
 	b.cylinder(W(Vector3(14, 5, -14)), 0.06, 0.08, 10.0, Color(0.8, 0.8, 0.8), K.METAL, 6)
-	_place("school", "Pine Grove Elementary", e, {"tags": ["work"], "open": 7.0, "close": 17.0, "capacity": 80, "jobs": [_job("Teacher", 21, 7.5, 15.5, 6), _job("Janitor", 14, 14.0, 22.0, 1)]})
+	_place("school", sname, e, {"tags": ["work"], "open": 7.0, "close": 17.0, "capacity": 80, "jobs": [_job("Teacher", 21, 7.5, 15.5, 6), _job("Janitor", 14, 14.0, 22.0, 1)]})
 
 
 func _church() -> void:
@@ -537,17 +810,20 @@ func _church() -> void:
 	_sky(st, Vector3(4.5, 24.0, 4.5), Color(0.9, 0.88, 0.82), K.CONCRETE)
 	_sky(xf, Vector3(12, 13, 24), Color(0.9, 0.88, 0.82), K.CONCRETE)
 	_trees(8, 19.0, 9.0)
-	_place("church", "St. Brendan's Church", (st * Transform3D(Basis.IDENTITY, Vector3(0, 0, 3.2))).origin, {"tags": ["social", "free", "shelter"], "open": 7.0, "close": 20.0, "capacity": 60, "price": 0, "jobs": [_job("Caretaker", 13, 8.0, 16.0, 1)]})
+	_place("church", "St. Brendan's Church" if dname != "Ardent Heights" else "Ardent Heights Chapel", (st * Transform3D(Basis.IDENTITY, Vector3(0, 0, 3.2))).origin, {"tags": ["social", "free", "shelter"], "open": 7.0, "close": 20.0, "capacity": 60, "price": 0, "jobs": [_job("Caretaker", 13, 8.0, 16.0, 1)]})
 
 
 func _supermarket() -> void:
 	_lot_ground(Color(0.3, 0.31, 0.33), K.ASPHALT)
 	var xf := pad(0, -7, PI, 32.0, 18.0)
-	var e := facade(xf, 32.0, 18.0, 7.0, Color(0.92, 0.9, 0.84), K.CONCRETE, {"sign": "FRESHWAY MARKET", "sign_color": Color(0.3, 0.85, 0.35), "max_rows": 1, "trim": Color(0.2, 0.55, 0.25)})
+	var mname := "Freshway Market" if dname != "Ardent Heights" else "Freshway Uptown"
+	_unit(xf, 32.0, 18.0, 6.0, Color(0.92, 0.9, 0.84), K.CONCRETE, "store", "store", mname, {"tags": ["groceries", "shop", "food", "work"], "open": 7.0, "close": 22.0, "capacity": 40,
+		"sign": mname.to_upper(), "sign_color": Color(0.3, 0.85, 0.35), "sign_bg": Color(0.15, 0.4, 0.2),
+		"jobs": [_job("Cashier", 14, 7.0, 15.0, 3), _job("Cashier (late)", 15, 14.0, 22.0, 2), _job("Stocker", 14, 5.0, 13.0, 2)]})
 	_sky(xf, Vector3(32, 7, 18), Color(0.92, 0.9, 0.84), K.CONCRETE)
 	_parked_cars(-16.0, 16.0, 11.0, 0.0, 0.55)
 	_parked_cars(-16.0, 16.0, 16.0, PI, 0.5)
-	_place("store", "Freshway Market", e, {"tags": ["groceries", "shop", "food", "work"], "open": 7.0, "close": 22.0, "capacity": 40, "jobs": [_job("Cashier", 14, 7.0, 15.0, 3), _job("Cashier (late)", 15, 14.0, 22.0, 2), _job("Stocker", 14, 5.0, 13.0, 2)]})
+
 
 
 func _water_tower() -> void:
@@ -651,13 +927,19 @@ func _nightlife() -> void:
 			var xf := pad(lx, lz, yaw, w, d)
 			var neon: Color = NEON[posmod(i + j + k, NEON.size())]
 			var nm: String = CLUB_NAMES[posmod(i * 3 + j * 5 + k, CLUB_NAMES.size())]
-			var e := facade(xf, w, d, rng.randf_range(6.5, 10.0), Color(0.18, 0.18, 0.22).lerp(Color(0.35, 0.2, 0.3), rng.randf()), K.BRICK, {"sign": nm, "sign_color": neon, "sign_size": 84, "frame": neon.darkened(0.3), "max_rows": 2})
+			var wall := Color(0.18, 0.18, 0.22).lerp(Color(0.35, 0.2, 0.3), rng.randf())
+			var club := k % 2 == 0
+			_unit(xf, w, d, 4.4, wall, K.BRICK, "bar", "club" if club else "bar", nm, {"tags": ["nightlife", "social", "leisure", "food", "work"], "open": 18.0, "close": 3.0, "capacity": 40, "price": 2,
+				"sign": nm, "sign_color": neon, "sign_bg": Color(0.05, 0.05, 0.07), "sign_size": 70, "jobs": [
+				_job("Bartender", 16, 18.0, 2.0, 2), _job("DJ" if club else "Server", 18 if club else 14, 20.0, 3.0, 1), _job("Bouncer", 17, 20.0, 3.0, 1)]})
+			_upper(xf, w, d, 4.4, 1 + rng.randi() % 2, wall, K.BRICK, false)
 			b.box(xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.08, d * 0.5 + 0.1)), Vector3(w - 1.0, 0.16, 0.06), neon, K.SIGN)
 			b.box(xf * Transform3D(Basis.IDENTITY, Vector3(-w * 0.5 + 0.5, 4.0, d * 0.5 + 0.1)), Vector3(0.12, 7.0, 0.06), neon, K.SIGN)
+			if club:
+				# dance floor lights inside
+				for q in 6:
+					b.box(xf * Transform3D(Basis.IDENTITY, Vector3(-w * 0.25 + (q % 3) * 2.2, 0.07, -1.0 + (q / 3) * 2.2)), Vector3(2.0, 0.02, 2.0), NEON[(q + k) % NEON.size()], K.SIGN, 0.0, ["bottom"])
 			_sky(xf, Vector3(w, 9, d), Color(0.2, 0.2, 0.25), K.BRICK)
-			var club := k % 2 == 0
-			_place("club" if club else "bar", nm, e, {"tags": ["nightlife", "social", "leisure", "food", "work"], "open": 18.0, "close": 3.0, "capacity": 40, "price": 2, "jobs": [
-				_job("Bartender", 16, 18.0, 2.0, 2), _job("DJ" if club else "Server", 18 if club else 14, 20.0, 3.0, 1), _job("Bouncer", 17, 20.0, 3.0, 1)]})
 			k += 1
 
 
@@ -753,12 +1035,14 @@ func _beach_shops() -> void:
 			var yaw := front_yaw(lz)
 			var xf := pad(lx, lz, yaw, 16.0, 10.0)
 			var wall: Color = BEACH_COLORS[posmod(k + j + i, BEACH_COLORS.size())]
-			var e := BuildingKit.shopfront(b, cols, xf, 16.0, 10.0, 2, wall, K.PAINT, Color.from_hsv(rng.randf(), 0.55, 0.85), Color(0.2, 0.3, 0.45), rng)
-			cb.sign_label(node, s[0], (xf * Transform3D(Basis.IDENTITY, Vector3(0, 3.55, 5.25))).origin, yaw, 64)
-			_sky(xf, Vector3(16, 7, 10), wall, K.PAINT)
 			var tags: Array = (s[2] as Array).duplicate()
 			tags.append("work")
-			_place(s[1], s[0], e, {"tags": tags, "open": 8.0, "close": 22.0, "capacity": 20, "price": 1, "jobs": [_job("Staff", 13, 8.0, 16.0, 2), _job("Staff (late)", 14, 14.0, 22.0, 1)]})
+			var style: String = {"shop": "shop", "food": "cafe", "diner": "restaurant", "cafe": "cafe"}.get(s[1], "shop")
+			_unit(xf, 16.0, 10.0, 3.8, wall, K.PAINT, style, s[1], s[0], {"tags": tags, "open": 8.0, "close": 22.0, "capacity": 20, "price": 1, "sign": s[0],
+				"sign_bg": Color.from_hsv(rng.randf(), 0.55, 0.7), "jobs": [_job("Staff", 13, 8.0, 16.0, 2), _job("Staff (late)", 14, 14.0, 22.0, 1)]})
+			_upper(xf, 16.0, 10.0, 3.8, 1, wall, K.PAINT, false)
+			b.box(xf * Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0, 3.1, 5.8)), Vector3(15.6, 0.06, 1.6), Color.from_hsv(rng.randf(), 0.55, 0.85), K.PAINT)
+			_sky(xf, Vector3(16, 7, 10), wall, K.PAINT)
 			k += 1
 
 
@@ -1025,6 +1309,8 @@ func _forest(n: int) -> void:
 		var p := Vector3(rng.randf_range(-23, 23), 0, rng.randf_range(-23, 23))
 		var s := rng.randf_range(0.9, 1.6)
 		var yaw := rng.randf() * TAU
+		if CityMap.height_at(c.x + p.x, c.z + p.z) < CityMap.SEA_LEVEL + 0.4:
+			continue
 		cb.add_pine(W(p) - Vector3(0, HILL_LIFT, 0), s, yaw)
 
 
@@ -1210,7 +1496,15 @@ func _beach(pier: bool) -> void:
 			var bz := -10.0 + 20.0 + k * 15.0
 			var ground := CityMap.height_at(c.x - 1.6, c.z + bz)
 			sp.append(_bench_seat(Vector3(-1.6, deck_y + 0.18 - ground - HILL_LIFT, bz), PI * 0.5))
-	var p := _place("beach" if not pier else "pier", "Westbridge Beach" if not pier else "Westbridge Pier", W(Vector3(0, 0, -22)), {"tags": ["outdoor", "free", "leisure", "social", "sports"], "capacity": 60, "price": 0})
+	var bname: String = {"Sunset Coast": "Sunset Beach", "Ardent Heights": "Northpoint Beach", "Harbor Point": "Harbor Point Beach"}.get(dname, "Westbridge Beach")
+	if pier:
+		bname = "Westbridge Pier" if dname != "Harbor Point" else "Harbor Point Pier"
+	var entry_l := Vector3(0, 0, -22)
+	if t == "beach_west":
+		entry_l = Vector3(22, 0, 0)
+	elif t == "beach_north":
+		entry_l = Vector3(0, 0, 22)
+	var p := _place("beach" if not pier else "pier", bname, W(entry_l), {"tags": ["outdoor", "free", "leisure", "social", "sports"], "capacity": 60, "price": 0})
 	if cb.data_mode:
 		p.spots.append_array(sp)
 

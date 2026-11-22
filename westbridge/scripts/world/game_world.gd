@@ -514,6 +514,8 @@ func _vehicle_demos() -> void:
 # ------------------------------------------------------------------ injuries
 ## Health reached 0: wake up in hospital a few hours later with a bill.
 func player_knocked_out() -> void:
+	if hud:
+		hud.big_banner("หมดสติ", Color(0.85, 0.12, 0.12), "KNOCKED OUT  ·  waking up in hospital")
 	var hospitals := city.places.filter(func(pl: Place) -> bool: return pl.type == "hospital")
 	var was_wanted := wanted.stars if wanted else 0
 	if wanted:
@@ -542,6 +544,36 @@ func _action_demos() -> void:
 	if ks.is_empty():
 		return
 	var street: Vector3 = (ks.pos as Vector3) + Basis(Vector3.UP, float(ks.yaw)) * Vector3(-3.6, 0, 0)
+	if "demo_carry" in args:
+		teleport_player(street)
+		_demo_carry()
+	if "demo_argue" in args:
+		# two AI cars crash in front of you; the drivers get out and argue (Thai bubbles)
+		teleport_player(street)
+		get_tree().create_timer(2.0, true, true).timeout.connect(func() -> void:
+			var e: Dictionary = {}
+			var best := INF
+			for ed in traffic.edges:
+				if ed.kind != "street":
+					continue
+				var mid: Vector3 = ((traffic.nodes[ed.a] as Vector3) + (traffic.nodes[ed.b] as Vector3)) * 0.5
+				var d := mid.distance_to(player.global_position)
+				if d > 12.0 and d < best:
+					best = d
+					e = ed
+			var lane := traffic.lane_point(e.a, e.b, 0.5, "street")
+			for vid in ["sedan", "taxi"]:
+				var c := traffic.spawn_at(e.a, e.b, 0.25, "street", vid) if vid == "sedan" else traffic.spawn_at(e.b, e.a, 0.25, "street", vid)
+				var to := lane - c.global_position
+				to.y = 0.0
+				c.global_position = lane - to.normalized() * 8.0 + Vector3(0, 0.2, 0)
+				c.rotation = Vector3(0, atan2(-to.x, -to.z), 0)
+				c.linear_velocity = to.normalized() * 9.0
+				c.reset_motion_tracking()
+				(c.driver as TrafficDriver).stunned = 3.0
+			player.global_position = lane + (player.global_position - lane).normalized() * 7.0
+			player.look_at(Vector3(lane.x, player.global_position.y, lane.z), Vector3.UP)
+			cam.yaw = player.rotation.y)
 	if "demo_police" in args:
 		teleport_player(street)
 		get_tree().create_timer(2.0, true, true).timeout.connect(func() -> void:
@@ -639,3 +671,28 @@ func open_phone() -> void:
 	var ph := Phone.new()
 	ph.world = self
 	hud.add_child(ph)
+
+
+## Testing aid (demo_carry): knock someone down, pick them up, walk, print positions.
+func _demo_carry() -> void:
+	await get_tree().create_timer(2.0, true, true).timeout
+	var vrng := RandomNumberGenerator.new()
+	vrng.seed = 5
+	var vap := CharacterAppearance.new().randomize_look(vrng, 0, 30)
+	var victim := StreetPerson.spawn(self, vap, player.global_position + player.global_basis.x * 1.3 + Vector3(0, 0.2, 0), 0.0, vrng)
+	victim.mode = "leave"
+	await get_tree().create_timer(0.6, true, true).timeout
+	victim.receive_impact(ImpactData.create(victim.global_position + Vector3(0, 1.0, 0), Vector3(0.2, -0.2, 1.0).normalized(), 800.0, ImpactData.Source.EXPLOSION, null))
+	await get_tree().create_timer(1.2, true, true).timeout
+	player.global_position = victim.phys.ragdoll.hips().global_position + Vector3(0.9, 0.1, 0)
+	await get_tree().create_timer(0.3, true, true).timeout
+	print("CARRY pick ", player.carry.pick_up(victim), " down ", victim.is_down())
+	PlayerInput.demo_move = Vector2(0, -1)
+	for k in 12:
+		await get_tree().create_timer(0.25, true, true).timeout
+		if is_instance_valid(victim) and victim.phys.ragdoll:
+			var rd := victim.phys.ragdoll
+			print("CARRY t=%.2f carrying %s hips->anchor %.2f player %s hips %s attached %s sim %s state %d" % [0.25 * k, player.carry.is_carrying(),
+				rd.hips().global_position.distance_to(player.global_transform * Carry.ANCHOR), str(player.global_position.snapped(Vector3.ONE * 0.1)),
+				str(rd.hips().global_position.snapped(Vector3.ONE * 0.1)), rd.attached, rd.simulating, victim.phys.state])
+	PlayerInput.demo_move = Vector2.ZERO

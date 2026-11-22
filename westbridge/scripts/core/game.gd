@@ -118,6 +118,18 @@ func _add_action(action: String, keys: Array, mouse_buttons: Array = []) -> void
 
 
 # ------------------------------------------------------------------ money
+## True if a point is on screen (in the current camera's frustum) and not too far:
+## used so people and cars never pop in or out of existence in front of the player.
+func in_view(pos: Vector3, max_dist: float = 160.0) -> bool:
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	if cam == null:
+		return false
+	if cam.global_position.distance_to(pos) > max_dist:
+		return false
+	return cam.is_position_in_frustum(pos + Vector3(0, 1.0, 0)) or cam.is_position_in_frustum(pos)
+
+
 func get_money() -> int:
 	return int(player_profile.get("money", 0))
 

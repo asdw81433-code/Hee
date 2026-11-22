@@ -9,6 +9,7 @@ var camera_rig: ThirdPersonCamera
 var interactor: PlayerInteractor
 var stats: Dictionary = {"health": 100.0, "stamina": 100.0, "hunger": 80.0, "energy": 85.0, "armor": 0.0}
 var arsenal: Arsenal
+var carry: Carry
 var _attack_cooldown: float = 0.0
 var _punch_left: bool = false
 var _pending_hit: float = -1.0
@@ -40,6 +41,9 @@ func _ready() -> void:
 	arsenal = Arsenal.new()
 	arsenal.setup(self)
 	add_child(arsenal)
+	carry = Carry.new()
+	carry.name = "Carry"
+	add_child(carry)
 	interactor = PlayerInteractor.new()
 	interactor.name = "Interactor"
 	add_child(interactor)

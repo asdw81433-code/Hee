@@ -9,7 +9,7 @@ extends Node
 
 const OUTDOOR_TYPES := ["park", "plaza", "market", "sports", "bus_stop", "parking"]
 const NEAR := 55.0
-const MID := 105.0
+const MID := 120.0
 const ABSTRACT_SPEED := 1.4
 const ABSTRACT_SPEEDUP := 6.0   ## off-screen people also use buses/bikes/cars
 
@@ -42,14 +42,14 @@ func setup(p_world: Node3D, p_city: CityBuilder) -> void:
 	add_to_group("savable")
 	match int(Settings.get_value("graphics_quality", 1)):
 		0:
-			population = 90
-			max_bodies = 10
-		2:
-			population = 220
-			max_bodies = 22
-		_:
 			population = 150
-			max_bodies = 16
+			max_bodies = 12
+		2:
+			population = 340
+			max_bodies = 32
+		_:
+			population = 240
+			max_bodies = 22
 	npcs = NPCGenerator.generate(places, population, 777)
 	for n in npcs:
 		_last_tick_min[n.id] = GameTime.total_minutes
@@ -422,13 +422,19 @@ func _update_lod() -> void:
 	var want: Dictionary = {}
 	for k in mini(cands.size(), max_bodies):
 		want[cands[k][1].id] = cands[k]
-	# Release bodies that are no longer wanted (hysteresis: keep if within MID + 10).
+	# Release bodies that are no longer wanted - but never in front of the camera:
+	# someone you are looking at stays until you look away (or they are far off).
+	var hard_cap := max_bodies + 8
 	for id in body_of.keys():
 		if not want.has(id):
 			var b2: NPCBody = body_of[id]
 			# Never pop someone out of existence while they are lying on the ground.
-			if not b2.is_down():
-				_release_body(id)
+			if b2.is_down():
+				continue
+			var d2 := b2.global_position.distance_to(pp)
+			if Game.in_view(b2.global_position, MID + 30.0) and d2 < MID + 30.0 and body_of.size() <= hard_cap:
+				continue
+			_release_body(id)
 	var assigned := 0
 	for id in want.keys():
 		if body_of.has(id):
@@ -440,7 +446,11 @@ func _update_lod() -> void:
 			break   # spread the cost of building characters over frames
 		if body_of.size() >= max_bodies:
 			break
-		_assign_body(npcs[id])
+		# No popping in right in front of the player: new bodies appear off-screen or far away.
+		var nd2: NPCData = npcs[id]
+		if want[id][0] < 32.0 and Game.in_view(nd2.pos, 40.0):
+			continue
+		_assign_body(nd2)
 		assigned += 1
 	stats.embodied = body_of.size()
 
@@ -558,6 +568,12 @@ func _on_impacted(body: Node, info: Dictionary) -> void:
 		if float(info.get("dv", 0.0)) > 0.8:
 			n.emotion.add("fear", 0.2)
 			n.emotion.add("irritated", 0.2)
+			var src := int(info.get("source", -1))
+			var key := "near_miss" if src in [ImpactData.Source.OBJECT, ImpactData.Source.VEHICLE] else "bumped"
+			if float(info.get("dv", 0.0)) > 3.0:
+				(body as NPCBody).say(Talk.line("pain", n.gender, {}, rng) + " " + Talk.line(key, n.gender, {}, rng), 3.0, true)
+			else:
+				(body as NPCBody).say(Talk.line(key, n.gender, {}, rng), 2.4)
 
 
 func _on_world_event(ev: Dictionary) -> void:

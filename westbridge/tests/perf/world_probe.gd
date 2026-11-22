@@ -28,13 +28,22 @@ func _ready() -> void:
 	var worst := 0.0
 	var worst_key := Vector2i.ZERO
 	var t1 := Time.get_ticks_msec()
+	var by_type := {}
 	for key in CityMap.all_cells():
 		var a := Time.get_ticks_usec()
 		cb.load_cell(key)
 		var ms := (Time.get_ticks_usec() - a) / 1000.0
+		var ty := CityMap.cell_type(key.x, key.y)
+		by_type[ty] = maxf(by_type.get(ty, 0.0), ms)
 		if ms > worst:
 			worst = ms
 			worst_key = key
+	var slow: Array = by_type.keys()
+	slow.sort_custom(func(x: String, y: String) -> bool: return by_type[x] > by_type[y])
+	var top := []
+	for ty in slow.slice(0, 12):
+		top.append("%s %.0f" % [ty, by_type[ty]])
+	print("PROBE slowest cell types (ms): ", ", ".join(top))
 	print("PROBE loaded all %d cells in %d ms (worst %.1f ms at %s %s)" % [cb.stats.loaded, Time.get_ticks_msec() - t1, worst, str(worst_key), CityMap.cell_type(worst_key.x, worst_key.y)])
 	var seats := 0
 	var bound := 0

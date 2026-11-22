@@ -21,7 +21,21 @@ const GROUND_COLORS := {
 
 
 static func ground_style(t: String) -> Array:
+	if t.begins_with("gp_"):
+		return [Color(0.31, 0.5, 0.24), K.GRASS]
 	return GROUND_COLORS.get(t, [Color(0.36, 0.5, 0.27), K.GRASS])
+
+
+## Open-sea cell whose whole square lies well under water (no ground mesh needed).
+static func cell_is_deep(gi: int, gj: int) -> bool:
+	if CityMap.cell_type(gi, gj) != "sea":
+		return false
+	var c := CityMap.block_center(gi, gj)
+	for dx in [-HALF, 0.0, HALF]:
+		for dz in [-HALF, 0.0, HALF]:
+			if CityMap.height_at(c.x + dx, c.z + dz) > CityMap.SEA_LEVEL - 2.0:
+				return false
+	return true
 
 
 static func cell_is_flat(gi: int, gj: int) -> bool:
@@ -90,6 +104,8 @@ static func cell_collision(gi: int, gj: int) -> CollisionShape3D:
 
 ## Very coarse ground used by the far LOD groups for cells that are not loaded.
 static func build_far_cell(b: GeoBatch, gi: int, gj: int) -> void:
+	if cell_is_deep(gi, gj):
+		return
 	var t := CityMap.cell_type(gi, gj)
 	var kind := CityMap.cell_kind(gi, gj)
 	var col: Color
@@ -120,12 +136,14 @@ static func outer_ring() -> MeshInstance3D:
 			# Skip only quads fully inside the grid (the far cell ground covers those);
 			# quads straddling the edge overlap it slightly so there is never a gap.
 			var inside := x >= r.position.x and x + s <= r.end.x and z >= r.position.y and z + s <= r.end.y
-			if not inside:
+			if not inside and CityMap.height_at(x + s * 0.5, z + s * 0.5) > CityMap.SEA_LEVEL - 1.5:
 				var hh := CityMap.height_at(x, z)
 				var col := Color(0.29, 0.42, 0.22) if hh > CityMap.SEA_LEVEL else Color(0.7, 0.66, 0.5)
 				grid_quad(b, x, z, s, col, K.GRASS if hh > CityMap.SEA_LEVEL else K.DIRT, -0.05)
 			z += s
 		x += s
+	if b.is_empty():
+		return null      # open sea all around the island: nothing to draw under the water
 	var mi := b.to_instance("OuterTerrain")
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
@@ -133,23 +151,30 @@ static func outer_ring() -> MeshInstance3D:
 
 static func water() -> MeshInstance3D:
 	var b := GeoBatch.new()
-	var sea_col := Color(0.18, 0.42, 0.55)
+	var sea_col := Color(0.16, 0.4, 0.54)
 	var riv_col := Color(0.2, 0.38, 0.42)
-	# Sea (south)
-	b.quad_pts(Vector3(-1400, CityMap.SEA_LEVEL, 1400), Vector3(1400, CityMap.SEA_LEVEL, 1400), Vector3(1400, CityMap.SEA_LEVEL, 178), Vector3(-1400, CityMap.SEA_LEVEL, 178), sea_col, K.WATER)
-	# River (lake to the coastal bridge)
-	var x0 := CityMap.RIVER_X - 20.0
-	var x1 := CityMap.RIVER_X + 20.0
-	b.quad_pts(Vector3(x0, CityMap.RIVER_LEVEL, 182), Vector3(x1, CityMap.RIVER_LEVEL, 182), Vector3(x1, CityMap.RIVER_LEVEL, -378), Vector3(x0, CityMap.RIVER_LEVEL, -378), riv_col, K.WATER)
-	# Lake
-	var segs := 20
-	var lc := Vector3(CityMap.RIVER_X, CityMap.RIVER_LEVEL, -377.0)
+	var e := 2400.0
+	# The sea surrounds the island; it is cut around the river strip, whose water sits
+	# lower (between the Calder Dam and the coastal bridge).
+	var rx0 := CityMap.RIVER_X - 21.0
+	var rx1 := CityMap.RIVER_X + 21.0
+	var rz0 := CityMap.RIVER_NORTH
+	var rz1 := CityMap.RIVER_SOUTH
+	var y := CityMap.SEA_LEVEL
+	for r in [Rect2(-e, -e, rx0 + e, e * 2.0), Rect2(rx1, -e, e - rx1, e * 2.0), Rect2(rx0, -e, rx1 - rx0, rz0 + e), Rect2(rx0, rz1, rx1 - rx0, e - rz1)]:
+		var q := r as Rect2
+		b.quad_pts(Vector3(q.position.x, y, q.end.y), Vector3(q.end.x, y, q.end.y), Vector3(q.end.x, y, q.position.y), Vector3(q.position.x, y, q.position.y), sea_col, K.WATER)
+	var ry := CityMap.RIVER_LEVEL
+	b.quad_pts(Vector3(rx0, ry, rz1), Vector3(rx1, ry, rz1), Vector3(rx1, ry, rz0), Vector3(rx0, ry, rz0), riv_col, K.WATER)
+	# Grand Park pond
+	var segs := 28
+	var pc := Vector3(CityMap.POND_C.x, CityMap.POND_LEVEL, CityMap.POND_C.y)
 	for k in segs:
 		var a0 := TAU * k / segs
 		var a1 := TAU * (k + 1) / segs
-		var p0 := lc + Vector3(cos(a0), 0, sin(a0)) * 29.0
-		var p1 := lc + Vector3(cos(a1), 0, sin(a1)) * 29.0
-		b.tri_pts(lc, p1, p0, riv_col, K.WATER)
+		var p0 := pc + Vector3(cos(a0) * CityMap.POND_R.x, 0, sin(a0) * CityMap.POND_R.y) * 0.98
+		var p1 := pc + Vector3(cos(a1) * CityMap.POND_R.x, 0, sin(a1) * CityMap.POND_R.y) * 0.98
+		b.tri_pts(pc, p1, p0, Color(0.2, 0.36, 0.38), K.WATER)
 	var mi := b.to_instance("Water")
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi

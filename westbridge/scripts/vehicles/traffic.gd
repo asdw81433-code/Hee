@@ -31,7 +31,7 @@ func setup(p_world: Node) -> void:
 	world = p_world
 	name = "Traffic"
 	rng.seed = 99
-	max_cars = [6, 10, 14][clampi(int(Settings.get_value("quality", 1)), 0, 2)]
+	max_cars = [8, 13, 18][clampi(int(Settings.get_value("quality", 1)), 0, 2)]
 	_build_graph()
 
 
@@ -148,9 +148,12 @@ func _process(delta: float) -> void:
 			continue
 		var car := c as Car
 		var ai: TrafficDriver = car.driver if car.driver is TrafficDriver else null
-		var far := car.global_position.distance_to(focus) > 230.0
-		var stuck := ai != null and ai.stuck_time > 25.0
-		if (far or stuck) and car.driver != world.player:
+		var dist := car.global_position.distance_to(focus)
+		var far := dist > 230.0
+		var stuck := ai != null and ai.stuck_time > 25.0 and ai.state != "parked"
+		# cars never vanish in plain sight (unless really far away)
+		var seen := Game.in_view(car.global_position, 200.0) and dist < 320.0
+		if (far or stuck) and not seen and car.driver != world.player and not car.has_meta("incident"):
 			if stuck:
 				stats.stuck += 1
 			cars.erase(car)

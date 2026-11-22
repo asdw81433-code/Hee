@@ -12,6 +12,9 @@ var _anger: float = 0.0             ## raised when hit -> they fight back
 var _leave_t: float = 0.0
 var _shoot_cd: float = 1.0
 var _gun: MeshInstance3D
+var gender: int = 0
+var _search_pt := Vector3.ZERO
+var _search_t: float = 0.0
 
 
 func _ready() -> void:
@@ -21,7 +24,8 @@ func _ready() -> void:
 	var ap := CharacterAppearance.new()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	ap.randomize_look(rng, rng.randi() % 2, rng.randi_range(24, 50), "police")
+	gender = rng.randi() % 2
+	ap.randomize_look(rng, gender, rng.randi_range(24, 50), "police")
 	setup_humanoid(ap, 1)
 	phys.strength = 0.75
 	phys.balance_skill = 0.75
@@ -51,11 +55,24 @@ func _physics_process(delta: float) -> void:
 	var target := player.global_position
 	if player.vehicle:
 		target = player.vehicle.global_position
+	# Officers only know where you are if someone on the force can see you;
+	# otherwise they search around the last place you were seen.
+	var spotted := wanted.seen_now or (global_position.distance_to(target) < 60.0 and _sees(target))
+	if not spotted:
+		_search_t -= delta
+		if _search_t <= 0.0 or global_position.distance_to(_search_pt) < 2.0:
+			_search_t = randf_range(3.0, 6.0)
+			_search_pt = wanted.last_seen + Vector3(randf_range(-14.0, 14.0), 0, randf_range(-14.0, 14.0))
+			if randf() < 0.4:
+				say(Talk.line("cop_search", gender), 2.2)
+		target = _search_pt
 	var to := target - global_position
 	to.y = 0.0
 	var d := to.length()
+	if spotted and d < 22.0 and randf() < 0.01:
+		say(Talk.line("cop_stop" if d > 6.0 else "cop_hands", gender), 2.2)
 	# 3+ stars: armed response
-	if wanted.stars >= 3 and d > 4.0 and d < 35.0 and _sees(target):
+	if spotted and wanted.stars >= 3 and d > 4.0 and d < 35.0 and _sees(target):
 		_ensure_gun()
 		move_dir = Vector3.ZERO
 		desired_speed = 0.0
@@ -65,18 +82,21 @@ func _physics_process(delta: float) -> void:
 		if _shoot_cd <= 0.0:
 			_shoot_cd = randf_range(0.6, 1.1)
 			_shoot(player, d)
+			if randf() < 0.15:
+				say(Talk.line("cop_shoot", gender), 2.0)
 		super._physics_process(delta)
 		return
 	model.animator.set_hold("none")
 	move_dir = to.normalized() if d > 0.05 else Vector3.ZERO
 	desired_speed = run_speed if d > 3.0 else (walk_speed if d > 1.2 else 0.0)
 	face_dir_override = to
-	if d < 1.5 and player.vehicle == null:
+	if spotted and d < 1.5 and player.vehicle == null:
 		var pspeed := Vector2(player.velocity.x, player.velocity.z).length()
 		if player.is_down() or pspeed < 1.2:
 			_hold += delta
 			if _hold > 1.6:
 				_hold = 0.0
+				say(Talk.line("cop_arrest", gender), 2.5, true)
 				wanted.arrest()
 		else:
 			_hold = maxf(0.0, _hold - delta)

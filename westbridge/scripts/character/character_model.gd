@@ -60,7 +60,7 @@ func build(p_appearance: CharacterAppearance, p_detail: int = 0) -> void:
 	skeleton.add_child(mesh_instance)
 	mesh_instance.skeleton = NodePath("..")
 	mesh_instance.skin = skeleton.create_skin_from_rest_transforms()
-	mesh_instance.material_override = CharacterMeshFactory.shared_material()
+	mesh_instance.material_override = CharacterMeshFactory.material_for(appearance)
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_meshes.clear()
 	_apply_mesh()

@@ -122,6 +122,8 @@ func _special_spots() -> void:
 	_add("plane_2", "plane", Vector3(ap.x, CityMap.ground_y(ap.x, ap.z) + 0.05, ap.z), PI, "", Color(0.85, 0.2, 0.15))
 	var hp := CityMap.cell_center(-7, -5) + Vector3(6.0, 0, 15.5)
 	_add("heli_1", "heli", Vector3(hp.x, CityMap.ground_y(hp.x, hp.z) + 0.05, hp.z), 0.0)
+	var jp := CityMap.cell_center(-6, -5) + Vector3(0, 0, 15.5)
+	_add("jet_1", "jet", Vector3(jp.x, CityMap.ground_y(jp.x, jp.z) + 0.05, jp.z), PI, "", Color(0.55, 0.58, 0.62))
 	# boats: marina, river, harbour
 	_boat_near("boat_marina_1", CityMap.cell_center(7, 5), "speedboat")
 	_boat_near("boat_marina_2", CityMap.cell_center(7, 5) + Vector3(-14, 0, 6), "fishing")
@@ -129,6 +131,12 @@ func _special_spots() -> void:
 	_boat_near("boat_river_1", Vector3(CityMap.RIVER_X, 0, 25.0), "jetski")
 	_boat_near("boat_river_2", Vector3(CityMap.RIVER_X, 0, 70.0), "speedboat")
 	_boat_near("boat_docks_1", CityMap.cell_center(-1, 5) + Vector3(0, 0, 20), "fishing")
+	# Ardent Island: Harbor Point pier, the east shore, the north tip
+	_boat_near("boat_harbor_1", CityMap.cell_center(10, 5) + Vector3(8, 0, 48), "speedboat")
+	_boat_near("yacht_1", CityMap.cell_center(8, 5) + Vector3(0, 0, 60), "yacht")
+	_boat_near("boat_harbor_2", CityMap.cell_center(12, 5) + Vector3(22, 0, 30), "fishing")
+	_boat_near("boat_east_1", Vector3(CityMap.HIGHWAY_X1 + 22.0, 0, -300.0), "jetski")
+	_boat_near("boat_north_1", CityMap.cell_center(9, -11) + Vector3(0, 0, -60), "speedboat")
 
 
 ## Finds open water near `around` (deep enough, not under a bridge deck) for a boat.

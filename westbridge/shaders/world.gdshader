@@ -138,11 +138,22 @@ void fragment() {
 		col = base;
 		rough = 0.45;
 		metal = 0.6;
-	} else if (kind == 13) { // water
-		float w = vnoise(world_pos.xz * 0.8 + TIME * 0.3) * 0.5 + vnoise(world_pos.xz * 2.1 - TIME * 0.4) * 0.5;
-		col = base * (0.8 + 0.3 * w);
-		rough = 0.08;
-		metal = 0.2;
+	} else if (kind == 13) { // water: rolling wave normals, fresnel sky tint, sun glints
+		vec2 q = world_pos.xz;
+		vec2 m1 = vec2(TIME * 0.11, TIME * 0.07);
+		vec2 m2 = vec2(-TIME * 0.19, TIME * 0.13);
+		float e = 0.4;
+		float h0 = vnoise(q * 0.16 + m1) + 0.5 * vnoise(q * 0.52 + m2);
+		float hx = vnoise((q + vec2(e, 0.0)) * 0.16 + m1) + 0.5 * vnoise((q + vec2(e, 0.0)) * 0.52 + m2);
+		float hz = vnoise((q + vec2(0.0, e)) * 0.16 + m1) + 0.5 * vnoise((q + vec2(0.0, e)) * 0.52 + m2);
+		float amp = mix(0.75, 0.12, smoothstep(30.0, 320.0, dist));
+		vec3 wn = normalize(vec3(-(hx - h0) / e * amp, 1.0, -(hz - h0) / e * amp));
+		NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+		float fres = pow(1.0 - clamp(dot(normalize(CAMERA_POSITION_WORLD - world_pos), wn), 0.0, 1.0), 3.0);
+		vec3 sky = mix(vec3(0.5, 0.64, 0.76), vec3(0.03, 0.05, 0.09), night_factor);
+		col = mix(base * (0.82 + 0.25 * h0), sky, fres * 0.65);
+		rough = 0.05;
+		metal = 0.1;
 	} else if (kind == 14) { // foliage
 		col = base * (0.8 + 0.3 * n2);
 		rough = 0.95;

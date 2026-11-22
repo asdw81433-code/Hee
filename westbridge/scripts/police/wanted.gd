@@ -25,6 +25,9 @@ var _pending: Array = []            ## witness calls: {at, stars, pos}
 var rng := RandomNumberGenerator.new()
 var arrests: int = 0
 var _moved: Dictionary = {}         ## unit -> [last position, time it was there]
+var roadblocks: Array = []          ## parked cruisers across the road (3+ stars)
+var _rb_timer: float = 6.0
+var _clock: float = 0.0             ## game time (pauses / slow frames don't break the police)
 
 
 func setup(p_world: Node) -> void:
@@ -65,7 +68,7 @@ func set_stars(n: int) -> void:
 
 ## A crime by the player. `seen`: the police saw it themselves (instant).
 func crime(kind: String, pos: Vector3, level: int, seen: bool) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _clock
 	if now - float(_cool.get(kind, -100.0)) < 4.0:
 		return
 	_cool[kind] = now
@@ -129,7 +132,8 @@ func _police_near(pos: Vector3, r: float) -> bool:
 
 # ------------------------------------------------------------------ response
 func _process(delta: float) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	_clock += delta
+	var now := _clock
 	for c in _pending.duplicate():
 		if now >= float(c.at):
 			_pending.erase(c)
@@ -183,7 +187,7 @@ func _dispatch(pp: Vector3) -> void:
 	elif units.size() < want and world.get("traffic"):
 		_spawn_cruiser(pp, 60.0, 130.0)
 	# a cruiser wedged somewhere for 8 s is replaced by a fresh one
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _clock
 	for u in units.duplicate():
 		var n := u as Node3D
 		var rec: Array = _moved.get(n, [n.global_position, now])
@@ -195,6 +199,17 @@ func _dispatch(pp: Vector3) -> void:
 			n.queue_free()
 		else:
 			_moved[n] = rec
+	# Roadblocks ahead of a fleeing driver (3+ stars), cleared when it's over.
+	roadblocks = roadblocks.filter(func(r: Variant) -> bool: return is_instance_valid(r))
+	_rb_timer -= 1.0
+	var pv: Node3D = world.player.vehicle
+	if stars >= 3 and pv != null and _rb_timer <= 0.0 and roadblocks.size() < 4 and world.get("traffic"):
+		_rb_timer = 25.0 if _roadblock(pp, (pv as RigidBody3D).linear_velocity if pv is RigidBody3D else Vector3.ZERO) else 4.0
+	for r in roadblocks.duplicate():
+		var rn := r as Node3D
+		if (stars == 0 or rn.global_position.distance_to(pp) > 260.0) and not Game.in_view(rn.global_position, 200.0):
+			roadblocks.erase(rn)
+			rn.queue_free()
 	if stars >= 4 and (heli == null or not is_instance_valid(heli)):
 		_spawn_heli(pp)
 	elif stars < 3 and heli and is_instance_valid(heli):
@@ -260,6 +275,71 @@ func _physics_process(delta: float) -> void:
 	heli.controls.lift = clampf(to.y * 0.15, -1.0, 1.0)
 
 
+## Two cruisers parked across the road the player is speeding along, officers behind them.
+func _roadblock(pp: Vector3, vel: Vector3) -> bool:
+	var dir := Vector3(vel.x, 0, vel.z)
+	if dir.length() < 6.0:
+		return false
+	dir = dir.normalized()
+	var tr: Traffic = world.traffic
+	var best: Dictionary = {}
+	var best_score := -INF
+	for e: Dictionary in tr.edges:
+		if e.kind == "dirt":
+			continue
+		var mid: Vector3 = ((tr.nodes[e.a] as Vector3) + (tr.nodes[e.b] as Vector3)) * 0.5
+		if e.a.y == 9999:
+			mid.z = CityMap.HIGHWAY_Z
+		var to := mid - pp
+		to.y = 0.0
+		var d := to.length()
+		if d < 90.0 or d > 180.0:
+			continue
+		var align := to.normalized().dot(dir)
+		if align < 0.82 or not world.city.is_loaded(CityMap.cell_of(mid)) or Game.in_view(mid, 85.0):
+			continue
+		var sc := align - absf(d - 125.0) / 250.0
+		if sc > best_score:
+			best_score = sc
+			best = e
+	if best.is_empty():
+		return false
+	var pa: Vector3 = tr.nodes[best.a]
+	var pb: Vector3 = tr.nodes[best.b]
+	var rd := (pb - pa)
+	rd.y = 0.0
+	rd = rd.normalized()
+	var side := Vector3(-rd.z, 0, rd.x)
+	var center := tr.lane_point(best.a, best.b, 0.5, best.kind) - side * (3.0 if best.kind == "highway" else 2.0)
+	var toward_player := (pp - center)
+	toward_player.y = 0.0
+	toward_player = toward_player.normalized()
+	for s in [-1.0, 1.0]:
+		var car := tr.spawn_at(best.a, best.b, 0.5, best.kind, "police")
+		tr.cars.erase(car)
+		var old: Node = car.driver
+		if old is TrafficDriver and (old as TrafficDriver).model:
+			(old as TrafficDriver).model.queue_free()
+		old.queue_free()
+		car.driver = null
+		var at: Vector3 = center + side * s * (2.6 if best.kind != "highway" else 4.2)
+		at.y = maxf(CityMap.ground_y(at.x, at.z), CityMap.road_height_at(at.x, at.z)) + 0.25
+		car.global_position = at
+		car.rotation = Vector3(0, atan2(-rd.x, -rd.z) + PI * 0.5 * s, 0)
+		car.linear_velocity = Vector3.ZERO
+		car.reset_motion_tracking()
+		car.owner_tag = "police"
+		car.core.siren = true
+		car.core.lights_on = true
+		roadblocks.append(car)
+	for s in [-1.0, 1.0]:
+		var o_at: Vector3 = center - toward_player * 4.5 + side * s * 1.8
+		o_at.y = maxf(CityMap.ground_y(o_at.x, o_at.z), CityMap.road_height_at(o_at.x, o_at.z)) + 0.05
+		spawn_officer(o_at)
+	EventBus.toast.emit("POLICE ROADBLOCK AHEAD!")
+	return true
+
+
 func spawn_officer(at: Vector3) -> PoliceOfficer:
 	var o := PoliceOfficer.new()
 	o.wanted = self
@@ -276,6 +356,8 @@ func arrest() -> void:
 	var p: PlayerController = world.player
 	if p.vehicle:
 		p.exit_vehicle()
+	if world.get("hud"):
+		world.hud.big_banner("ถูกจับ!", Color(0.35, 0.55, 1.0), "ARRESTED  ·  fine paid, a night in the cells")
 	arrests += 1
 	var fine := mini(Game.get_money(), 100 * maxi(stars, 1) + 50)
 	var hq: Array = world.city.places.filter(func(pl: Place) -> bool: return pl.type == "police")

@@ -198,6 +198,17 @@ static func _highway_section(b: GeoBatch, cols: ColliderSet, gi: int, lamps: Arr
 				b.box(Transform3D(Basis.IDENTITY, Vector3(x + 0.1, y + 0.35, zr)), Vector3(0.12, 0.7, 0.12), Color(0.5, 0.5, 0.5), K.METAL)
 				cols.add(xf, Vector3(seg_end - x, 0.9, 0.2))
 			x = seg_end
+	# Route 9 ends at both coasts: crash barrier, chevrons and a turning bay
+	for end in [[gi - 1, x0, 1.0], [gi + 1, x0 + length, -1.0]]:
+		if CityMap.cell_type(int(end[0]), -1) == "highway":
+			continue
+		var ex: float = end[1] + float(end[2]) * 0.6
+		var ey := rh(ex, z)
+		var bxf := Transform3D(Basis.IDENTITY, Vector3(ex, ey + 0.55, z))
+		b.box(bxf, Vector3(0.6, 1.1, hw + 2.0), Color(0.75, 0.74, 0.7), K.CONCRETE)
+		cols.add(bxf, Vector3(0.6, 1.1, hw + 2.0))
+		for k in 5:
+			b.box(Transform3D(Basis.IDENTITY, Vector3(ex + float(end[2]) * 0.32, ey + 1.0, z - 6.0 + k * 3.0)), Vector3(0.05, 0.9, 1.6), [Color(0.95, 0.85, 0.1), Color(0.1, 0.1, 0.1)][k % 2], K.SIGN)
 	# median light poles
 	var lx := x0 + 10.0
 	while lx < x0 + length:
@@ -220,8 +231,7 @@ static func build_far(b: GeoBatch) -> void:
 				var p0 := CityMap.intersection(a, bb)
 				var dir := Vector3(0, 0, 1) if axis == "v" else Vector3(1, 0, 0)
 				_far_strip(b, p0, dir, CityMap.PITCH, CityMap.road_width(kind), DIRT if kind == "dirt" else ASPHALT)
-	var x0 := CityMap.world_rect().position.x
-	_far_strip(b, Vector3(x0, 0, CityMap.HIGHWAY_Z), Vector3(1, 0, 0), CityMap.world_rect().size.x, CityMap.HIGHWAY_W, Color(0.21, 0.22, 0.24))
+	_far_strip(b, Vector3(CityMap.HIGHWAY_X0, 0, CityMap.HIGHWAY_Z), Vector3(1, 0, 0), CityMap.HIGHWAY_X1 - CityMap.HIGHWAY_X0, CityMap.HIGHWAY_W, Color(0.21, 0.22, 0.24))
 
 
 static func _far_strip(b: GeoBatch, p0: Vector3, dir: Vector3, length: float, w: float, col: Color) -> void:

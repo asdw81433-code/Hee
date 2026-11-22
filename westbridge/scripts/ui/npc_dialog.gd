@@ -45,8 +45,8 @@ func _main(said: String = "") -> void:
 	_vb = VBoxContainer.new()
 	panel.add_child(_vb)
 	var known := npc.knows(PID)
-	var title := npc.full_name() if known else "Stranger (%s, ~%d)" % ["man" if npc.gender == 0 else "woman", int(npc.age / 5) * 5]
-	_vb.add_child(UIKit.label(title + "   ·   " + npc.relation_label(PID) + "   ·   mood: " + npc.emotion.dominant(), 24, UIKit.ACCENT))
+	var title := npc.full_name() if known else "คนแปลกหน้า (%s อายุราว %d)" % ["ผู้ชาย" if npc.gender == 0 else "ผู้หญิง", int(npc.age / 5) * 5]
+	_vb.add_child(UIKit.label(title + "   ·   " + Talk.relation(npc.relation_label(PID)) + "   ·   อารมณ์: " + Talk.mood(npc.emotion.dominant()), 24, UIKit.ACCENT))
 	_line = UIKit.label("\"" + (said if said != "" else _greeting()) + "\"", 24)
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_line.custom_minimum_size = Vector2(820, 70)
@@ -57,7 +57,7 @@ func _main(said: String = "") -> void:
 			body.model.face.talking = false)
 	var row := HFlowContainer.new()
 	_vb.add_child(row)
-	for opt in [["Chat", _chat], ["How's your day?", _day], ["Compliment", _compliment], ["Insult", _insult], ["Give $10", _gift], ["Give item", _gift_menu], ["Inspect (AI)", _inspect], ["Bye", _close]]:
+	for opt in [["คุยเล่น", _chat], ["วันนี้เป็นไงบ้าง?", _day], ["ชม", _compliment], ["ด่า", _insult], ["ให้เงิน $10", _gift], ["ให้ของ", _gift_menu], ["ดูความคิด (AI)", _inspect], ["ลาก่อน", _close]]:
 		row.add_child(UIKit.button(opt[0], opt[1], Vector2(180, 52)))
 
 
@@ -66,27 +66,31 @@ func _attitude() -> float:
 	return float(r.friendship) + npc.memory.sentiment(PID) * 0.6 - float(r.anger) * 0.8 - float(r.fear) * 0.3
 
 
+func _t(key: String, args: Dictionary = {}) -> String:
+	return Talk.line(key, npc.gender, args)
+
+
 func _greeting() -> String:
 	var att := _attitude()
 	var mood := npc.emotion.dominant()
 	if float(npc.rel(PID).anger) > 0.4 and not npc.memory.about(PID).is_empty():
 		var m: Dictionary = npc.memory.most_important(1)[0] if not npc.memory.most_important(1).is_empty() else {}
 		if m.get("event", "") == "assaulted":
-			return "You! You're the one who hit me. Stay away from me!" if npc.trait_value("fearfulness") > 0.5 else "You've got some nerve showing your face after hitting me."
-		return "I saw what you did. I don't want any trouble."
+			return _t("hit_me_fear") if npc.trait_value("fearfulness") > 0.5 else _t("hit_me")
+		return _t("saw_you")
 	if not npc.knows(PID):
 		if npc.trait_value("shyness") > 0.65:
-			return "Oh... um, hi. Do I know you?"
+			return _t("greet_shy")
 		if npc.trait_value("friendliness") > 0.6:
-			return "Hey there! Haven't seen you around before. I'm %s." % npc.first_name
-		return "Yeah? What do you want?"
+			return _t("greet_friendly", {"name": npc.first_name})
+		return _t("greet_rude")
 	if att > 0.5:
-		return "Hey, good to see you again! What's up?"
+		return _t("greet_friend")
 	if mood == "angry" or mood == "irritated":
-		return "Not now, I'm in a bad mood."
+		return _t("greet_bad_mood")
 	if mood == "sad":
-		return "Oh, hi... sorry, it's been a rough day."
-	return "Oh, hi again."
+		return _t("greet_sad")
+	return _t("greet_again")
 
 
 func _chat() -> void:
@@ -98,28 +102,28 @@ func _chat() -> void:
 		npc.needs.social = minf(100.0, float(npc.needs.social) + 12.0)
 		npc.emotion.add("happy", 0.1)
 		npc.memory.add("chat", PID, GameTime.total_minutes, manager.place_name(npc.at_place), 0.2, 0.3)
-		var topics := ["My name's %s, by the way. I %s." % [npc.first_name, "work at " + manager.place_name(int(npc.job.place)) if npc.has_job() else ("am retired" if npc.age > 65 else "am between jobs right now")],
-			"I'm really into %s lately." % npc.hobbies[0], "One day I want to %s." % npc.goals[0],
-			"Did you hear? The market in Old Town has the best apples.", "This town's alright. Quiet, mostly."]
+		var intro := "chat_job" if npc.has_job() else ("chat_retired" if npc.age > 65 else "chat_jobless")
+		var topics := [_t(intro, {"name": npc.first_name, "place": manager.place_name(int(npc.job.place)) if npc.has_job() else ""}),
+			_t("chat_hobby", {"hobby": Talk.hobby(npc.hobbies[0])}), _t("chat_goal", {"goal": Talk.goal(npc.goals[0])}), _t("chat_city"), _t("chat_city")]
 		if not npc.memory.entries.is_empty():
 			var mem: Dictionary = npc.memory.most_important(1)[0]
 			if mem.event == "witnessed_assault":
-				topics.append("Did you hear about the fight? I saw it myself. %s." % String(mem.detail).capitalize())
+				topics.append(_t("chat_fight", {"detail": String(mem.detail)}))
 		said = topics[randi() % topics.size()]
 		body.model.animator.play_upper("talk")
 	else:
 		npc.change_rel(PID, {"familiarity": 0.05})
-		said = ["I'm kind of busy.", "Uh, sure... anyway, I gotta go.", "Maybe another time."][randi() % 3]
+		said = _t("chat_busy")
 	_main(said)
 
 
 func _day() -> void:
 	var a := npc.action
-	var txt := "Right now I'm %s — %s." % [_action_text(a), npc.action_reason]
+	var txt := _t("day_now", {"action": Talk.action(a)})
 	if npc.has_job():
-		txt += " I work %02d:00-%02d:00 as a %s." % [int(npc.job.start), int(npc.job.end) % 24, String(npc.job.title).to_lower()]
+		txt += _t("day_work", {"job": String(npc.job.title), "start": "%02d" % int(npc.job.start), "end": "%02d" % (int(npc.job.end) % 24)})
 	if npc.trait_value("honesty") < 0.3 and randf() < 0.5:
-		txt = "Oh, nothing much. Just... walking around."   # some people lie
+		txt = _t("day_lie")   # some people lie
 	npc.change_rel(PID, {"familiarity": 0.1})
 	_main(txt)
 
@@ -136,16 +140,16 @@ func _compliment() -> void:
 	if p.get_trait("confidence") < 0.35:
 		npc.emotion.add("embarrassed", 0.4)
 		npc.change_rel(PID, {"friendship": 0.08, "attraction": 0.03, "familiarity": 0.1})
-		_main("Oh! Th-thanks... nobody ever says that.")
+		_main(_t("compliment_shy"))
 	elif p.get_trait("honesty") > 0.6 and _attitude() < -0.2:
 		npc.change_rel(PID, {"familiarity": 0.05})
-		_main("Flattery won't make me forget what you did.")
+		_main(_t("compliment_grudge"))
 	else:
 		npc.emotion.add("happy", 0.25)
 		npc.change_rel(PID, {"friendship": 0.1, "respect": 0.03, "familiarity": 0.1})
 		npc.memory.add("compliment", PID, GameTime.total_minutes, manager.place_name(npc.at_place), 0.3, 0.5)
 		body.model.animator.play_upper("laugh")
-		_main("Ha, thanks! You're alright.")
+		_main(_t("compliment_happy"))
 
 
 func _insult() -> void:
@@ -159,16 +163,17 @@ func _insult() -> void:
 		body.set_meta("confront_target", PID)
 		npc.reaction_until = GameTime.total_minutes + 12.0 * GameTime.minutes_per_second
 		_close()
-		EventBus.toast.emit("%s is furious!" % npc.first_name)
+		EventBus.toast.emit(_t("furious", {"name": npc.first_name}))
+		body.say(_t("confront"), 3.0)
 		return
 	if p.get_trait("fearfulness") > 0.6 or p.get_trait("shyness") > 0.6:
 		npc.emotion.add("sad", 0.5)
 		npc.emotion.add("embarrassed", 0.5)
-		_main("...why would you say that?")
+		_main(_t("insult_hurt"))
 	else:
 		npc.emotion.add("angry", 0.4)
 		body.model.animator.play_upper("angry")
-		_main("Get lost, jerk.")
+		_main(_t("insult_angry"))
 
 
 func _gift() -> void:
@@ -179,7 +184,7 @@ func _gift() -> void:
 	npc.change_rel(PID, {"friendship": 0.12 + (0.05 if p.get_trait("selfishness") > 0.6 else 0.0), "trust": 0.05, "familiarity": 0.15})
 	npc.memory.add("gift", PID, GameTime.total_minutes, manager.place_name(npc.at_place), 0.45, 0.7)
 	npc.emotion.add("happy", 0.35)
-	_main("For me? Wow, thank you!" if p.get_trait("honesty") > 0.4 else "Heh. Don't mind if I do.")
+	_main(_t("gift_thanks") if p.get_trait("honesty") > 0.4 else _t("gift_greedy"))
 
 
 ## Give something from your bag. Gifts mean more than snacks; generous people
@@ -195,7 +200,7 @@ func _gift_menu() -> void:
 	add_child(panel)
 	var vb := VBoxContainer.new()
 	panel.add_child(vb)
-	vb.add_child(UIKit.label("Give %s something:" % (npc.first_name if npc.knows(PID) else "them"), 24, UIKit.ACCENT))
+	vb.add_child(UIKit.label("ให้ของกับ%s:" % (npc.first_name if npc.knows(PID) else "เขา"), 24, UIKit.ACCENT))
 	var row := HFlowContainer.new()
 	vb.add_child(row)
 	var any := false
@@ -205,8 +210,8 @@ func _gift_menu() -> void:
 			any = true
 			row.add_child(UIKit.button(String(it.name), func() -> void: give_item(id, eco), Vector2(260, 52)))
 	if not any:
-		vb.add_child(UIKit.label("You have nothing to give. Flowers, chocolates and teddies are sold at the mall and markets.", 20, UIKit.MUTED))
-	row.add_child(UIKit.button("Back", func() -> void: _main(), Vector2(160, 52)))
+		vb.add_child(UIKit.label("ไม่มีของจะให้ ดอกไม้ ช็อกโกแลต และตุ๊กตาหมี ซื้อได้ที่ห้างและตลาด", 20, UIKit.MUTED))
+	row.add_child(UIKit.button("กลับ", func() -> void: _main(), Vector2(160, 52)))
 
 
 func give_item(id: String, eco: Economy) -> void:
@@ -221,7 +226,7 @@ func give_item(id: String, eco: Economy) -> void:
 	npc.emotion.add("happy", 0.2 + value)
 	if String(it.kind) == "consumable":
 		npc.needs["hunger"] = minf(100.0, float(npc.needs.get("hunger", 50.0)) + float((it.get("effects", {}) as Dictionary).get("hunger", 10)))
-	var line := "Oh, %s! That's so sweet of you." % String(it.name).to_lower() if value >= 0.12 else ("Thanks, I was getting hungry." if String(it.kind) == "consumable" else "Thanks!")
+	var line := _t("gift_item", {"item": String(it.name)}) if value >= 0.12 else (_t("gift_food") if String(it.kind) == "consumable" else _t("gift_plain"))
 	_main(line)
 
 

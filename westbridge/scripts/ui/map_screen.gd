@@ -171,14 +171,20 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.33, 0.46))
+var _cache_cells: Array = []     ## [[Rect2 world, Color]]
+var _cache_roads: Array = []     ## [[Vector2, Vector2, Color, width]]
+var _cache_labels: Array = []    ## [[Vector2 world, name]]
+
+
+## The static map (cells, roads, district names) is computed once.
+func _build_cache() -> void:
 	var half := CityMap.PITCH * 0.5
-	# cells
 	for key in CityMap.all_cells():
-		var cc := CityMap.block_center(key.x, key.y)
-		var r := Rect2(w2s(Vector2(cc.x - half, cc.z - half)), Vector2.ONE * CityMap.PITCH * _zoom)
 		var kind := CityMap.cell_kind(key.x, key.y)
+		var t := CityMap.cell_type(key.x, key.y)
+		if t == "sea":
+			continue
+		var cc := CityMap.block_center(key.x, key.y)
 		var col: Color
 		match kind:
 			"water":
@@ -188,9 +194,8 @@ func _draw() -> void:
 			"beach":
 				col = Color(0.9, 0.83, 0.6)
 			_:
-				col = (WorldTerrain.ground_style(CityMap.cell_type(key.x, key.y))[0] as Color).lightened(0.15)
-		draw_rect(r, col)
-	# roads
+				col = (WorldTerrain.ground_style(t)[0] as Color).lightened(0.15)
+		_cache_cells.append([Rect2(cc.x - half, cc.z - half, CityMap.PITCH, CityMap.PITCH), col])
 	for a in range(CityMap.GI_MIN, CityMap.GI_MAX + 2):
 		for b in range(CityMap.GJ_MIN, CityMap.GJ_MAX + 2):
 			for axis in ["v", "h"]:
@@ -200,25 +205,36 @@ func _draw() -> void:
 				var p0 := CityMap.intersection(a, b)
 				var p1 := CityMap.intersection(a, b + 1) if axis == "v" else CityMap.intersection(a + 1, b)
 				var rc := Color(0.55, 0.45, 0.33) if kind2 == "dirt" else Color(0.97, 0.97, 0.95)
-				draw_line(w2s(Vector2(p0.x, p0.z)), w2s(Vector2(p1.x, p1.z)), rc, maxf(1.5, CityMap.road_width(kind2) * _zoom * 0.8))
-	var r0 := CityMap.world_rect()
-	draw_line(w2s(Vector2(r0.position.x, CityMap.HIGHWAY_Z)), w2s(Vector2(r0.end.x, CityMap.HIGHWAY_Z)), Color(0.98, 0.78, 0.25), maxf(3.0, CityMap.HIGHWAY_W * _zoom * 0.8))
-	# district names
-	var font := get_theme_default_font()
-	var seen := {}
+				_cache_roads.append([Vector2(p0.x, p0.z), Vector2(p1.x, p1.z), rc, CityMap.road_width(kind2)])
+	_cache_roads.append([Vector2(CityMap.HIGHWAY_X0, CityMap.HIGHWAY_Z), Vector2(CityMap.HIGHWAY_X1, CityMap.HIGHWAY_Z), Color(0.98, 0.78, 0.25), CityMap.HIGHWAY_W])
+	var sums := {}
 	for key in CityMap.all_cells():
-		var dn := CityMap.cell_district(key.x, key.y)
-		if seen.has(dn) or CityMap.cell_kind(key.x, key.y) in ["water", "corridor"]:
+		if CityMap.cell_kind(key.x, key.y) in ["water", "corridor"]:
 			continue
-		seen[dn] = true
-		var cells: Array = CityMap.all_cells().filter(func(k: Vector2i) -> bool: return CityMap.cell_district(k.x, k.y) == dn and CityMap.cell_kind(k.x, k.y) not in ["water", "corridor"])
-		var avg := Vector2.ZERO
-		for k in cells:
-			var cp := CityMap.block_center(k.x, k.y)
-			avg += Vector2(cp.x, cp.z)
-		avg /= cells.size()
-		draw_string_outline(font, w2s(avg) + Vector2(-130, 0), dn.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 260, 16, 5, Color(0, 0, 0, 0.8))
-		draw_string(font, w2s(avg) + Vector2(-130, 0), dn.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 260, 16, Color(1, 1, 1))
+		var dn := CityMap.cell_district(key.x, key.y)
+		var cp := CityMap.block_center(key.x, key.y)
+		if not sums.has(dn):
+			sums[dn] = [Vector2.ZERO, 0]
+		sums[dn][0] += Vector2(cp.x, cp.z)
+		sums[dn][1] += 1
+	for dn in sums.keys():
+		_cache_labels.append([sums[dn][0] / float(sums[dn][1]), dn])
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.33, 0.46))
+	if _cache_cells.is_empty():
+		_build_cache()
+	for cr in _cache_cells:
+		var r: Rect2 = cr[0]
+		draw_rect(Rect2(w2s(r.position), r.size * _zoom), cr[1])
+	for rd in _cache_roads:
+		draw_line(w2s(rd[0]), w2s(rd[1]), rd[2], maxf(1.5 if rd[3] < 15.0 else 3.0, float(rd[3]) * _zoom * 0.8))
+	var font := get_theme_default_font()
+	for lb in _cache_labels:
+		var dn: String = lb[1]
+		draw_string_outline(font, w2s(lb[0]) + Vector2(-130, 0), dn.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 260, 16, 5, Color(0, 0, 0, 0.8))
+		draw_string(font, w2s(lb[0]) + Vector2(-130, 0), dn.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 260, 16, Color(1, 1, 1))
 	# places
 	if world:
 		for p in world.city.places:

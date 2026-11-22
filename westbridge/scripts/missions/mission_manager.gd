@@ -209,10 +209,10 @@ func _run(def: Dictionary, tok: int) -> void:
 		if not (def.id in passed):
 			passed.append(def.id)
 		Game.add_money(int(def.reward), "mission: %s" % def.title)
-		_banner_show("MISSION PASSED\n+$%d" % int(def.reward), Color(1.0, 0.8, 0.25), 4.0)
+		_banner_show("ภารกิจสำเร็จ!\nMISSION PASSED  +$%d" % int(def.reward), Color(1.0, 0.8, 0.25), 4.0)
 		mission_passed.emit(def.id)
 	else:
-		_banner_show("MISSION FAILED\n%s" % fail_reason, Color(1.0, 0.35, 0.3), 4.0)
+		_banner_show("ภารกิจล้มเหลว\nMISSION FAILED: %s" % fail_reason, Color(1.0, 0.35, 0.3), 4.0)
 		mission_failed.emit(def.id, fail_reason)
 	active = ""
 	objective("")

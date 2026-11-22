@@ -91,6 +91,14 @@ const CLOTH_COLORS := [
 @export var watch_color: Color = Color(0.15, 0.15, 0.17)
 @export var belt: bool = true
 @export var age: int = 30
+## Clothing prints (drawn by the character shader, see shaders/character.gdshader).
+@export var top_pattern: int = 0
+@export var top_color2: Color = Color(0.95, 0.95, 0.93)
+@export var jacket_pattern: int = 0
+@export var jacket_color2: Color = Color(0.1, 0.1, 0.12)
+@export var pants_pattern: int = 0
+@export var pants_color2: Color = Color(0.2, 0.2, 0.25)
+@export var pattern_scale: float = 1.0
 
 
 const _FIELDS := [
@@ -100,7 +108,12 @@ const _FIELDS := [
 	"top_color", "jacket", "jacket_color", "pants", "pants_color", "shoes", "shoes_color",
 	"socks_color", "hat", "hat_color", "glasses", "glasses_color", "bag", "bag_color", "accessory",
 	"accessory_color", "watch", "watch_color", "belt", "age",
+	"top_pattern", "top_color2", "jacket_pattern", "jacket_color2", "pants_pattern", "pants_color2", "pattern_scale",
 ]
+const PATTERN_NAMES := ["Plain", "Stripes", "Vertical stripes", "Pinstripes", "Plaid", "Polka dots", "Gingham", "Camo", "Fade",
+	"Diagonal", "Colour block", "Side bands", "Floral", "Denim", "Houndstooth", "Zigzag", "Tie-dye", "Leopard", "Chest logo", "Jersey"]
+const DYED_HAIR := [Color(0.85, 0.2, 0.45), Color(0.25, 0.45, 0.9), Color(0.92, 0.9, 0.82), Color(0.55, 0.25, 0.7),
+	Color(0.2, 0.7, 0.55), Color(0.95, 0.55, 0.2), Color(0.75, 0.15, 0.15)]
 
 
 ## Skeleton dimensions derived from body settings.
@@ -261,4 +274,31 @@ func randomize_look(rng: RandomNumberGenerator, p_gender: int = -1, p_age: int =
 		"cafe", "shop":
 			top = 5
 			jacket = 0
+	_randomize_prints(role)
 	return self
+
+
+## Prints and dyed hair from their own random stream (so older saves / seeds keep
+## every other trait): ~20 patterns x colours x scales = hundreds of distinct outfits.
+func _randomize_prints(role: String) -> void:
+	top_pattern = 0
+	jacket_pattern = 0
+	pants_pattern = 0
+	if role in ["police", "military"]:
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([top_color.to_html(), pants_color.to_html(), age, hair_style, gender])
+	pattern_scale = r.randf_range(0.7, 1.45)
+	if r.randf() < 0.5:
+		top_pattern = r.randi_range(1, 19)
+		top_color2 = CLOTH_COLORS[r.randi() % CLOTH_COLORS.size()].lerp(Color(1, 1, 1), r.randf() * 0.4)
+		if top_color2.is_equal_approx(top_color):
+			top_color2 = top_color.inverted()
+	if jacket > 0 and r.randf() < 0.25:
+		jacket_pattern = [4, 7, 13, 14, 6, 1][r.randi() % 6]
+		jacket_color2 = jacket_color.darkened(r.randf_range(0.25, 0.5)) if r.randf() < 0.6 else CLOTH_COLORS[r.randi() % CLOTH_COLORS.size()]
+	if r.randf() < 0.22:
+		pants_pattern = [13, 13, 13, 4, 7, 11, 3][r.randi() % 7]
+		pants_color2 = pants_color.lightened(r.randf_range(0.15, 0.35)) if pants_pattern == 13 else CLOTH_COLORS[r.randi() % CLOTH_COLORS.size()]
+	if age < 36 and r.randf() < 0.12:
+		hair_color = DYED_HAIR[r.randi() % DYED_HAIR.size()]

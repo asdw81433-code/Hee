@@ -86,7 +86,7 @@ func can_interact(_actor: Node) -> bool:
 
 
 func get_prompt(_actor: Node) -> String:
-	return "Talk to %s" % npc.first_name if npc.knows(NPCData.PLAYER_ID) else "Talk to stranger"
+	return "คุยกับ %s" % npc.first_name if npc.knows(NPCData.PLAYER_ID) else "คุยกับคนแปลกหน้า"
 
 
 func interact(actor: Node) -> void:
@@ -189,6 +189,9 @@ func _do_activity(_delta: float) -> void:
 				model.rig.look_target = other.head_position()
 				model.rig.look_weight = 1.0
 			model.face.talking = int(GameTime.total_minutes * 2.0 + npc.id) % 3 != 0
+			# Small talk in Thai, taking turns (the bubble cooldown keeps it readable).
+			if manager.rng.randf() < 0.012 and (other == null or other._bubble == null or not other._bubble.visible):
+				say(Talk.line("small_talk", npc.gender, {}, manager.rng), 2.6)
 			if not anim.is_upper_busy() and manager.rng.randf() < 0.02:
 				anim.play_upper(["talk", "talk2", "laugh", "point"][manager.rng.randi() % 4] if npc.emotion.get_e("angry") < 0.4 else "angry")
 			anim.set_hold("none")
@@ -270,6 +273,8 @@ func wave_at(other: NPCData) -> void:
 		return
 	_wave_cd = 20.0
 	model.animator.play_upper("wave")
+	if manager.rng.randf() < 0.5:
+		say(Talk.line("greet_wave", npc.gender, {}, manager.rng), 1.8)
 	glance_at(other.pos)
 
 

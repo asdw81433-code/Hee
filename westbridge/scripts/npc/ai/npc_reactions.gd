@@ -66,6 +66,9 @@ static func react(n: NPCData, body: NPCBody, ev: Dictionary, victim_id: int, ins
 		"film":
 			n.emotion.add("excited", 0.4)
 	n.reaction = best
+	var bubble_key: String = {"flee": "panic", "help": "help", "confront": "confront", "call_police": "call_police", "film": "film", "watch": "witness"}.get(best, "")
+	if bubble_key != "" and m.rng.randf() < 0.75:
+		body.say(Talk.line(bubble_key, n.gender, {}, m.rng), 3.0)
 	# Reactions play out in real time (~10-22 s), expressed in game minutes.
 	n.reaction_until = now + m.rng.randf_range(10.0, 22.0) * GameTime.minutes_per_second
 	body.model.face.set_expression(n.emotion.face_weights())
@@ -90,6 +93,9 @@ static func _victim(n: NPCData, inst_id: int, severity: float, place: String, m:
 	else:
 		n.reaction = "shout"
 	n.reaction_until = GameTime.total_minutes + m.rng.randf_range(8.0, 20.0) * GameTime.minutes_per_second
+	var vb := m.body_for(n.id)
+	if vb:
+		vb.say(Talk.line("pain", n.gender, {}, m.rng) + " " + Talk.line({"confront": "confront", "flee": "panic", "shout": "shout"}[n.reaction], n.gender, {}, m.rng), 3.0, true)
 
 
 
@@ -103,5 +109,8 @@ static func panic(n: NPCData, pos: Vector3, inst_id: int, m: NPCManager) -> void
 	n.reaction_until = now + m.rng.randf_range(12.0, 25.0) * GameTime.minutes_per_second
 	n.emotion.add("fear", 0.8)
 	n.memory.add("heard_gunshots", inst_id, now, m.place_name(n.at_place), 0.6, -0.7)
+	var pb := m.body_for(n.id)
+	if pb and m.rng.randf() < 0.5:
+		pb.say(Talk.line("panic", n.gender, {}, m.rng), 2.5)
 	if inst_id == NPCData.PLAYER_ID and m.rng.randf() < 0.18 + n.personality.get_trait("honesty") * 0.2:
 		EventBus.world_event.emit({"type": "police_report", "position": pos, "reporter": n.id, "suspect": inst_id, "time": now})

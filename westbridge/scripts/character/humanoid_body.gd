@@ -88,6 +88,7 @@ func rebuild_appearance(p_appearance: CharacterAppearance) -> void:
 
 # ------------------------------------------------------------------ movement
 func _physics_process(delta: float) -> void:
+	_update_bubble()
 	if model == null:
 		return
 	phys.physics_update(delta)
@@ -387,3 +388,48 @@ func is_down() -> bool:
 
 func head_position() -> Vector3:
 	return model.head_world_position()
+
+
+# ------------------------------------------------------------------ speech bubbles
+var _bubble: Label3D
+var _bubble_until: float = 0.0
+var _bubble_cd: float = 0.0
+
+
+## Shows a short line over the head (Thai text works through the font fallback).
+## `force` ignores the cooldown that stops people from chattering every frame.
+func say(text: String, seconds: float = 2.8, force: bool = false) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if not force and now < _bubble_cd:
+		return
+	_bubble_cd = now + seconds + 0.6
+	if _bubble == null:
+		_bubble = Label3D.new()
+		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bubble.font_size = 44
+		_bubble.pixel_size = 0.0011
+		_bubble.fixed_size = true          # readable at any distance (like subtitles)
+		_bubble.outline_size = 14
+		_bubble.modulate = Color(1, 1, 1)
+		_bubble.outline_modulate = Color(0.05, 0.05, 0.08, 0.9)
+		_bubble.width = 520.0
+		_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_bubble.visibility_range_end = 38.0
+		_bubble.no_depth_test = false
+		add_child(_bubble)
+	_bubble.text = text
+	_bubble.position = Vector3(0, 2.25, 0)
+	_bubble.visible = true
+	_bubble_until = now + seconds
+	if model and model.face:
+		model.face.talking = true
+
+
+func _update_bubble() -> void:
+	if _bubble and _bubble.visible:
+		if is_down():
+			_bubble.position = to_local(head_position()) + Vector3(0, 0.6, 0)
+		if Time.get_ticks_msec() / 1000.0 > _bubble_until:
+			_bubble.visible = false
+			if model and model.face:
+				model.face.talking = false

@@ -156,11 +156,12 @@ func _process(delta: float) -> void:
 	global_position = _follow_pos + Vector3(0, pivot_height, 0)
 	rotation = Vector3(deg_to_rad(pitch), yaw, 0) + _shake()
 	# over the shoulder, closer while aiming
-	spring.position = Vector3(shoulder_offset + aim_zoom * 0.35, aim_zoom * 0.1, 0)
+	var az := minf(aim_zoom, 1.0)      # > 1 only narrows the field of view (scopes)
+	spring.position = Vector3(shoulder_offset + az * 0.35, az * 0.1, 0)
 	if aim_zoom > 0.01:
-		spring.spring_length = lerpf(spring.spring_length, lerpf(float(Settings.get_value("cam_distance", 4.2)), 1.6, aim_zoom), 1.0 - exp(-delta * 10.0))
+		spring.spring_length = lerpf(spring.spring_length, lerpf(float(Settings.get_value("cam_distance", 4.2)), 1.6, az), 1.0 - exp(-delta * 10.0))
 	var sprinting := target.ground_speed > 5.5
-	camera.fov = lerpf(camera.fov, _fov_base + (8.0 if sprinting else 0.0) - aim_zoom * 22.0, 1.0 - exp(-delta * 6.0))
+	camera.fov = lerpf(camera.fov, maxf(_fov_base + (8.0 if sprinting else 0.0) - aim_zoom * 22.0, 12.0), 1.0 - exp(-delta * 6.0))
 	_post_fx(delta)
 
 
@@ -214,7 +215,7 @@ func _first_person(delta: float, look: Vector2, sens: float, inv: float) -> void
 	var stun: float = target.phys.balance.stun if target.phys.balance else 0.0
 	if stun > 0.05:
 		rotation.z += sin(_t * 2.3) * 0.06 * stun
-	camera.fov = lerpf(camera.fov, 78.0 + (6.0 if gs > 5.5 else 0.0) - aim_zoom * 28.0, 1.0 - exp(-delta * 6.0))
+	camera.fov = lerpf(camera.fov, maxf(78.0 + (6.0 if gs > 5.5 else 0.0) - aim_zoom * 28.0, 12.0), 1.0 - exp(-delta * 6.0))
 	# the body looks where you look
 	if not target.control_locked and target.phys.has_control():
 		target.face_dir_override = -flat.z

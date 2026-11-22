@@ -9,6 +9,33 @@ const PUPIL := Color(0.04, 0.035, 0.03)
 const MOUTH := Color(0.20, 0.09, 0.08)
 
 static var _material: StandardMaterial3D
+static var _plain_shader_mat: ShaderMaterial
+static var _shader: Shader
+
+
+## Material for one character: the shared plain one, or a copy with the clothing
+## prints of this appearance (patterns are drawn by shaders/character.gdshader).
+static func material_for(a: CharacterAppearance) -> Material:
+	if _shader == null:
+		_shader = load("res://shaders/character.gdshader")
+	if a == null or (a.top_pattern == 0 and a.jacket_pattern == 0 and a.pants_pattern == 0):
+		if _plain_shader_mat == null:
+			_plain_shader_mat = ShaderMaterial.new()
+			_plain_shader_mat.shader = _shader
+		return _plain_shader_mat
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	m.set_shader_parameter("top_col", Vector3(a.top_color.r, a.top_color.g, a.top_color.b))
+	m.set_shader_parameter("top_col2", Vector3(a.top_color2.r, a.top_color2.g, a.top_color2.b))
+	m.set_shader_parameter("top_pat", a.top_pattern)
+	m.set_shader_parameter("jacket_col", Vector3(a.jacket_color.r, a.jacket_color.g, a.jacket_color.b))
+	m.set_shader_parameter("jacket_col2", Vector3(a.jacket_color2.r, a.jacket_color2.g, a.jacket_color2.b))
+	m.set_shader_parameter("jacket_pat", a.jacket_pattern)
+	m.set_shader_parameter("pants_col", Vector3(a.pants_color.r, a.pants_color.g, a.pants_color.b))
+	m.set_shader_parameter("pants_col2", Vector3(a.pants_color2.r, a.pants_color2.g, a.pants_color2.b))
+	m.set_shader_parameter("pants_pat", a.pants_pattern)
+	m.set_shader_parameter("pat_scale", a.pattern_scale)
+	return m
 
 
 static func shared_material() -> StandardMaterial3D:

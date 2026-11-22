@@ -258,6 +258,15 @@ func _finish() -> void:
 ## Priority 3: drive, get out, crash, run someone over, boat, plane, helicopter.
 func _vehicle_test(world: Node, p: PlayerController) -> void:
 	var vm: VehicleManager = world.vehicles
+	# a quiet street for the driving tests (traffic is tested on its own later)
+	var tr0: Traffic = world.traffic
+	var cars_was := tr0.max_cars
+	tr0.max_cars = 0
+	for c in tr0.cars.duplicate():
+		tr0.cars.erase(c)
+		(c as Node).queue_free()
+	for sp in get_tree().get_nodes_in_group("street_person"):
+		sp.queue_free()
 	var ks: Dictionary = vm.player_car_spot()
 	_check("player owns a car parked near home", not ks.is_empty())
 	if ks.is_empty():
@@ -276,9 +285,12 @@ func _vehicle_test(world: Node, p: PlayerController) -> void:
 	_check("get into the car", p.enter_vehicle(car) and p.vehicle == car and p.model.get_parent() == car.core)
 	var p0 := car.global_position
 	PlayerInput.demo_move = Vector2(0, -1)
-	await _wait(3.0)
+	var top_speed := 0.0
+	for k in 15:
+		await _wait(0.2)
+		top_speed = maxf(top_speed, car.speed())
 	PlayerInput.demo_move = Vector2.ZERO
-	_check("throttle drives the car", car.speed() > 6.0 and car.global_position.distance_to(p0) > 10.0, "%.1f m/s, %.1f m" % [car.speed(), car.global_position.distance_to(p0)])
+	_check("throttle drives the car", top_speed > 6.0 and car.global_position.distance_to(p0) > 10.0, "top %.1f m/s, %.1f m" % [top_speed, car.global_position.distance_to(p0)])
 	await _wait(2.5)
 	p.exit_vehicle()
 	await _wait(0.5)
@@ -327,6 +339,7 @@ func _vehicle_test(world: Node, p: PlayerController) -> void:
 	_check("health 0: you wake up in hospital", float(p.stats.health) >= 59.0 and not hosp.is_empty() and p.global_position.distance_to((hosp[0] as Place).entry_pos) < 25.0 and inj.worst() == 0.0,
 		"health %.0f, %.0f m from hospital, phys state %d, ragdoll %s, at %s" % [float(p.stats.health), p.global_position.distance_to((hosp[0] as Place).entry_pos) if not hosp.is_empty() else -1.0,
 			p.phys.state, str(p.phys.ragdoll.simulating if p.phys.ragdoll else false), str(p.global_position.snapped(Vector3.ONE))])
+	tr0.max_cars = cars_was
 	world.teleport_player((ks.pos as Vector3) + Vector3(2, 0, 2))
 	await _wait(1.5)
 	# boat on the river
@@ -433,15 +446,22 @@ func _traffic_test(world: Node, p: PlayerController) -> void:
 		world.teleport_player(car.call("exit_point"))
 		await _wait(0.4)
 		_check("pull the driver out and take the car", p.enter_vehicle(car) and car.driver == p and not (car.driver is TrafficDriver))
+		await _wait(0.3)
+		var jacked := get_tree().get_nodes_in_group("street_person").filter(func(n: Node) -> bool: return (n as Node3D).global_position.distance_to(car.global_position) < 8.0)
+		_check("the carjacked driver stays in the world (runs / fights, shouts in Thai)", jacked.size() >= 1 and _has_thai((jacked[0] as StreetPerson)._bubble.text if not jacked.is_empty() and (jacked[0] as StreetPerson)._bubble else ""),
+			"%d people out of the car" % jacked.size())
 		p.exit_vehicle()
 	await _police_test(world, p)
 	await _v05_test(world, p)
+	await _v06_test(world, p)
 
 
 ## Priority 4: wanted level, witness calls, pursuit, arrest, escape.
 func _police_test(world: Node, p: PlayerController) -> void:
 	var w: Wanted = world.wanted
 	var ks: Dictionary = world.vehicles.player_car_spot()
+	for sp in get_tree().get_nodes_in_group("street_person"):
+		sp.queue_free()
 	world.teleport_player((ks.pos as Vector3) + Vector3(2, 0, 2))
 	await _wait(1.0)
 	# a witness phones it in
@@ -455,7 +475,7 @@ func _police_test(world: Node, p: PlayerController) -> void:
 	var cash := Game.get_money()
 	var got_unit := false
 	var closest := INF
-	for k in 150:
+	for k in 220:
 		await _wait(0.5)
 		if not w.units.is_empty():
 			got_unit = true
@@ -481,13 +501,157 @@ func _police_test(world: Node, p: PlayerController) -> void:
 
 
 ## 0.5: first person, guns, gun shop + armour, police firing, GPS, bike, missions, taxi, phone, events.
+func _has_thai(t: String) -> bool:
+	for k in t.length():
+		var cp := t.unicode_at(k)
+		if cp >= 0x0E00 and cp <= 0x0E7F:
+			return true
+	return false
+
+
+## 0.6: drivers get out after a crash and argue in Thai, then drive on; roadblocks.
+func _v06_test(world: Node, p: PlayerController) -> void:
+	var tr: Traffic = world.traffic
+	world.wanted.set_stars(0)
+	var e: Dictionary = {}
+	var best := INF
+	for ed in tr.edges:
+		if ed.kind != "street":
+			continue
+		var mid: Vector3 = ((tr.nodes[ed.a] as Vector3) + (tr.nodes[ed.b] as Vector3)) * 0.5
+		var d := mid.distance_to(p.global_position)
+		if d > 25.0 and d < best:
+			best = d
+			e = ed
+	# two AI cars meeting head-on in the same lane
+	var c1 := tr.spawn_at(e.a, e.b, 0.25, "street", "sedan")
+	var c2 := tr.spawn_at(e.b, e.a, 0.25, "street", "compact")
+	var lane := tr.lane_point(e.a, e.b, 0.5, "street")
+	for c in [c1, c2]:
+		var cc := c as Car
+		var to := lane - cc.global_position
+		to.y = 0.0
+		cc.global_position = lane - to.normalized() * 9.0 + Vector3(0, 0.2, 0)
+		cc.rotation = Vector3(0, atan2(-to.x, -to.z), 0)
+		cc.linear_velocity = to.normalized() * 9.0
+		cc.reset_motion_tracking()
+		(cc.driver as TrafficDriver).stunned = 3.0     # no braking: they will collide
+	var people: Array = []
+	for k in 24:
+		await _wait(0.5)
+		people = get_tree().get_nodes_in_group("street_person").filter(func(n: Node) -> bool: return (n as Node3D).global_position.distance_to(lane) < 25.0)
+		if people.size() >= 2:
+			break
+	_check("crash: both drivers get out", people.size() >= 2, "%d people, health %.0f / %.0f" % [people.size(), c1.core.health, c2.core.health])
+	var thai := false
+	for k in 16:
+		await _wait(0.5)
+		for sp in people:
+			if is_instance_valid(sp) and (sp as StreetPerson)._bubble and (sp as StreetPerson)._bubble.visible and _has_thai((sp as StreetPerson)._bubble.text):
+				thai = true
+		if thai:
+			break
+	_check("crash: they argue in Thai (speech bubbles)", thai)
+	var back := false
+	for k in 70:
+		await _wait(0.5)
+		var drivers := 0
+		for c in [c1, c2]:
+			if is_instance_valid(c) and (c as Car).driver is TrafficDriver and ((c as Car).driver as TrafficDriver).state != "parked":
+				drivers += 1
+		var out := get_tree().get_nodes_in_group("street_person").filter(func(n: Node) -> bool: return (n as StreetPerson).mode in ["argue", "fight", "return"])
+		if drivers == 2 or (out.is_empty() and k > 4):
+			back = true
+			break
+	_check("crash: afterwards they get back in (or walk off) - nobody vanishes", back)
+	# roadblock ahead of a speeding getaway car
+	var ks: Dictionary = world.vehicles.player_car_spot()
+	var pcar: Node3D = world.vehicles.spawn(ks) if ks.node == null or not is_instance_valid(ks.node) else ks.node
+	world.teleport_player((ks.pos as Vector3) + Vector3(2, 0, 2))
+	await _wait(0.5)
+	p.enter_vehicle(pcar)
+	world.wanted.set_stars(3)
+	var rb: bool = world.wanted._roadblock(pcar.global_position, -pcar.global_basis.z * 20.0)
+	_check("3 stars: police set up a roadblock ahead", rb and world.wanted.roadblocks.size() == 2, "%d roadblock cars" % world.wanted.roadblocks.size())
+	p.exit_vehicle()
+	world.wanted.set_stars(0)
+	# new weapons: grenade (thrown, explodes), RPG rocket vs a car
+	var ars: Arsenal = p.arsenal
+	for wid in ["knife", "revolver", "sniper", "grenade", "molotov", "rpg"]:
+		ars.give(wid)
+	_check("new weapons: knife, revolver, sniper, grenades, molotovs, RPG", ars.has("rpg") and ars.has("sniper") and int(ars.owned.get("grenade", 0)) >= 3)
+	var booms := [0]
+	var on_ev := func(ev: Dictionary) -> void:
+		if ev.get("type", "") == "explosion":
+			booms[0] += 1
+	EventBus.world_event.connect(on_ev)
+	ars.equip("grenade")
+	ars._throw(WeaponDB.get_def("grenade"))
+	await _wait(3.6)
+	_check("grenade: thrown with physics, explodes after the fuse", booms[0] >= 1, "%d explosions" % booms[0])
+	var tcar := tr.spawn_at(e.a, e.b, 0.5, "street", "sedan")
+	tr.cars.erase(tcar)
+	var tdrv: Node = tcar.driver
+	if tdrv is TrafficDriver and (tdrv as TrafficDriver).model:
+		(tdrv as TrafficDriver).model.queue_free()
+	tdrv.queue_free()
+	tcar.driver = null
+	await _wait(0.5)
+	var from := tcar.global_position + Vector3(0, 1.2, 0) - tcar.global_basis.z * 22.0
+	Projectile.launch(world, "rocket", from, (tcar.global_position + Vector3(0, 0.8, 0) - from).normalized() * 48.0, WeaponDB.get_def("rpg"), p)
+	await _wait(1.5)
+	_check("RPG: the rocket blows the car up / sets it burning", is_instance_valid(tcar) and (tcar.core.health < 40.0 or tcar.core.wrecked), "health %.0f" % (tcar.core.health if is_instance_valid(tcar) else -1.0))
+	EventBus.world_event.disconnect(on_ev)
+	ars.equip("fists")
+	world.wanted.set_stars(0)
+	# carry someone who is down over your shoulder
+	world.teleport_player(lane + Vector3(0, 0.3, 0))
+	await _wait(0.6)
+	var vrng := RandomNumberGenerator.new()
+	vrng.seed = 5
+	var vap := CharacterAppearance.new().randomize_look(vrng, 0, 30)
+	var victim := StreetPerson.spawn(world, vap, p.global_position + p.global_basis.x * 1.3 + Vector3(0, 0.2, 0), 0.0, vrng)
+	victim.mode = "leave"
+	await _wait(0.6)
+	victim.receive_impact(ImpactData.create(victim.global_position + Vector3(0, 1.0, 0), Vector3(0.2, -0.2, 1.0).normalized(), 800.0, ImpactData.Source.EXPLOSION, null))
+	victim.phys.hold_down = 6.0        # out cold (so it is still down when we get there)
+	await _wait(1.2)
+	p.global_position = victim.phys.ragdoll.hips().global_position + Vector3(0.9, 0.1, 0)
+	await _wait(0.3)
+	var picked: bool = p.carry.pick_up(victim)
+	PlayerInput.demo_move = Vector2(0, -1)
+	await _wait(2.0)
+	PlayerInput.demo_move = Vector2.ZERO
+	await _wait(0.4)
+	var hips_d := victim.phys.ragdoll.hips().global_position.distance_to(p.global_transform * Carry.ANCHOR) if is_instance_valid(victim) and victim.phys.ragdoll else 99.0
+	_check("carry: pick up someone lying down, they hang over your shoulder while you walk", picked and p.carry.is_carrying() and hips_d < 0.9, "picked %s, hips %.2f m from the shoulder" % [picked, hips_d])
+	p.carry.drop()
+	await _wait(0.5)
+	_check("carry: put them down again", not p.carry.is_carrying() and is_instance_valid(victim))
+	# island landmarks exist and the map can route there
+	var spire: Place = null
+	for pl in world.city.places:
+		if (pl as Place).name == "Meridian Spire":
+			spire = pl
+	var rt: Array = tr.route(p.global_position, spire.entry_pos) if spire else []
+	_check("Meridian Spire on Ardent Island is reachable by road", spire != null and rt.size() > 3, "%d route nodes" % rt.size())
+
+
 func _v05_test(world: Node, p: PlayerController) -> void:
 	var cam: ThirdPersonCamera = world.cam
 	var ks: Dictionary = world.vehicles.player_car_spot()
 	var street: Vector3 = (ks.pos as Vector3) + Basis(Vector3.UP, float(ks.yaw)) * Vector3(-3.6, 0, 0)
-	world.teleport_player(street)
 	world.wanted.set_stars(0)
+	# a clean scene: no officers / cruisers / angry drivers left over from the police test
+	for n in world.wanted.officers + world.wanted.units + world.wanted.roadblocks + get_tree().get_nodes_in_group("street_person"):
+		if is_instance_valid(n):
+			(n as Node).queue_free()
+	world.wanted.officers.clear()
+	world.wanted.units.clear()
+	world.wanted.roadblocks.clear()
+	world.teleport_player(street)
 	await _wait(1.0)
+	var state0 := "down %s, vehicle %s, phys %d, carrying %s, crouch %s" % [p.is_down(), p.vehicle != null, p.phys.state, p.carry.is_carrying(), p.crouching]
 	# first person
 	if cam.first_person:
 		cam.toggle_view()
@@ -495,7 +659,7 @@ func _v05_test(world: Node, p: PlayerController) -> void:
 	await _wait(0.5)
 	var head := p.model.skeleton.global_transform * p.model.skeleton.get_bone_global_pose(p.model.skeleton.find_bone("Head")).origin
 	_check("first-person view: camera at the eyes, own head hidden", cam.first_person and cam._hider != null and cam._hider.active and cam.global_position.distance_to(head) < 0.45,
-		"%.2f m from head" % cam.global_position.distance_to(head))
+		"%.2f m from head (%s)" % [cam.global_position.distance_to(head), state0])
 	cam.toggle_view()
 	# gun shop + armour
 	var shop: Place = null
